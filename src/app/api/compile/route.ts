@@ -6,6 +6,7 @@ import { stitchSelectedTakes } from "@/services/audio/crossfade-stitcher.service
 import type { SpokenTakeChunk } from "@/types/acoustic";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   try {

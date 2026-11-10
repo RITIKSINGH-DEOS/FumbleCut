@@ -1,6 +1,7 @@
 import { exec } from "child_process";
 import { promisify } from "util";
 import { DSP_DEFAULTS } from "@/lib/constants";
+import { getFFmpegPath } from "./ffmpeg-binary";
 
 const execAsync = promisify(exec);
 
@@ -31,7 +32,8 @@ export async function detectSilenceIntervals(
   minDurationSec: number = DSP_DEFAULTS.MIN_SILENCE_DURATION_SEC
 ): Promise<SilenceInterval[]> {
   try {
-    const cmd = `ffmpeg -i "${filePath}" -af silencedetect=noise=${thresholdDb}dB:d=${minDurationSec} -f null -`;
+    const ffmpegBin = getFFmpegPath();
+    const cmd = `"${ffmpegBin}" -i "${filePath}" -af silencedetect=noise=${thresholdDb}dB:d=${minDurationSec} -f null -`;
     const { stderr } = await execAsync(cmd, { maxBuffer: 10 * 1024 * 1024 });
 
     const intervals: SilenceInterval[] = [];
