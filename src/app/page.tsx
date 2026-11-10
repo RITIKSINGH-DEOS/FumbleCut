@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Header } from "@/components/layout/header";
 import { ApiKeyModal } from "@/components/settings/api-key-modal";
 import { AudioDropzone } from "@/components/audio/audio-dropzone";
@@ -8,11 +8,11 @@ import { WaveformPlayer } from "@/components/audio/waveform-player";
 import { SilenceMetricsCard } from "@/components/dashboard/silence-metrics-card";
 import { TakesReviewGrid } from "@/components/dashboard/takes-review-grid";
 import { GapPacingControl } from "@/components/dashboard/gap-pacing-control";
+import { FinalMasterPlayer } from "@/components/audio/final-master-player";
 import type { AudioMetadata, SpokenTakeChunk } from "@/types/acoustic";
 import type { SilenceDetectionResult } from "@/services/audio/silence-detector.service";
 import type { AnalysisOutput } from "@/services/ai/gemini-retake-analyzer.service";
-import { Sparkles, Zap, Shield, Sliders, CheckCircle2, XCircle, Download, FileAudio } from "lucide-react";
-import { formatSecondsToTimestamp } from "@/lib/utils";
+import { Zap, Shield, Sliders, CheckCircle2, XCircle } from "lucide-react";
 
 interface UploadedAudioState {
   metadata: AudioMetadata;
@@ -43,6 +43,8 @@ export default function HomePage() {
   const [gapMs, setGapMs] = useState(280);
   const [isCompiling, setIsCompiling] = useState(false);
   const [compilationResult, setCompilationResult] = useState<CompilationOutput | null>(null);
+
+  const finalPlayerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const saved = localStorage.getItem("fumblecut_gemini_key");
@@ -143,6 +145,11 @@ export default function HomePage() {
       }
 
       setCompilationResult(data.result);
+
+      // Scroll to final player smoothly
+      setTimeout(() => {
+        finalPlayerRef.current?.scrollIntoView({ behavior: "smooth" });
+      }, 150);
     } catch (err: any) {
       setUploadError(err?.message || "Failed to stitch audio takes.");
     } finally {
@@ -288,47 +295,16 @@ export default function HomePage() {
             )}
 
             {compilationResult && (
-              <div className="p-6 rounded-3xl bg-studio-900/80 border border-emerald-500/30 shadow-2xl space-y-4 animate-in fade-in duration-300">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                      <Sparkles className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="text-base font-semibold text-white">Clean Master Voiceover Assembled</h4>
-                      <p className="text-xs text-studio-400">
-                        {compilationResult.selectedTakeCount} takes crossfaded smoothly with {gapMs}ms pacing.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="text-right">
-                    <span className="text-xs text-studio-400 block">Clean Runtime</span>
-                    <span className="font-mono text-base font-bold text-emerald-400">
-                      {formatSecondsToTimestamp(compilationResult.finalDurationSec)}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 pt-2">
-                  <a
-                    href={compilationResult.cleanWavUrl}
-                    download="clean-voiceover-master.wav"
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-bold transition shadow-md shadow-emerald-500/20"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Download Studio Master (.WAV 48kHz)</span>
-                  </a>
-
-                  <a
-                    href={compilationResult.cleanMp3Url}
-                    download="clean-voiceover-master.mp3"
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-studio-800 hover:bg-studio-700 text-white text-xs font-semibold border border-studio-700 transition"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Download MP3 (320 kbps)</span>
-                  </a>
-                </div>
+              <div ref={finalPlayerRef}>
+                <FinalMasterPlayer
+                  cleanWavUrl={compilationResult.cleanWavUrl}
+                  cleanMp3Url={compilationResult.cleanMp3Url}
+                  finalDurationSec={compilationResult.finalDurationSec}
+                  timeSavedSec={compilationResult.timeSavedSec}
+                  originalDurationSec={compilationResult.originalDurationSec}
+                  selectedTakeCount={compilationResult.selectedTakeCount}
+                  gapMs={gapMs}
+                />
               </div>
             )}
           </div>
