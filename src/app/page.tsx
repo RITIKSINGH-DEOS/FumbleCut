@@ -169,10 +169,11 @@ export default function HomePage() {
   const selectedTakesDuration = selectedTakes.reduce((sum, t) => sum + t.durationSec, 0);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#040711] text-slate-100 relative overflow-hidden">
-      {/* Top ambient glow exactly like Bolt.new */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[450px] bg-bolt-600/25 blur-[140px] pointer-events-none rounded-full" />
-      <div className="absolute top-28 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-sky-500/15 blur-[100px] pointer-events-none rounded-full" />
+    <div className="min-h-screen flex flex-col bg-[#030612] text-slate-100 relative overflow-hidden">
+      {/* High-Intensity Vibrant Bolt.new Electric Blue Glow Layer */}
+      <div className="absolute top-[-100px] left-1/2 -translate-x-1/2 w-[900px] h-[550px] bg-gradient-to-b from-[#0066ff] via-[#0055ff] to-transparent opacity-80 blur-[100px] pointer-events-none rounded-full" />
+      <div className="absolute top-[80px] left-1/2 -translate-x-1/2 w-[650px] h-[350px] bg-sky-400 opacity-40 blur-[80px] pointer-events-none rounded-full" />
+      <div className="absolute top-[200px] left-1/2 -translate-x-1/2 w-[1200px] h-[700px] bg-[#0038e0] opacity-35 blur-[160px] pointer-events-none rounded-full" />
 
       <Header
         onOpenSettings={() => setIsSettingsOpen(true)}

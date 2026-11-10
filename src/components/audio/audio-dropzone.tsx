@@ -81,10 +81,10 @@ export function AudioDropzone({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onClick={() => !isUploading && fileInputRef.current?.click()}
-        className={`group relative rounded-3xl p-6 sm:p-7 transition-all duration-200 cursor-pointer border backdrop-blur-xl ${
+        className={`group relative rounded-3xl p-6 sm:p-7 transition-all duration-200 cursor-pointer border backdrop-blur-2xl ${
           isDragOver
-            ? "border-bolt-500 bg-[#0f172a]/95 shadow-2xl shadow-bolt-500/20 scale-[1.01]"
-            : "border-white/[0.12] bg-[#0c111f]/90 hover:border-white/[0.2] hover:bg-[#0f172a]/90 shadow-2xl shadow-black/50"
+            ? "border-bolt-400 bg-[#0f172a]/95 shadow-[0_0_80px_rgba(0,102,255,0.5)] scale-[1.01]"
+            : "border-blue-500/25 bg-[#090e1c]/90 hover:border-blue-400/45 hover:bg-[#0c1428]/95 shadow-[0_0_60px_-15px_rgba(0,102,255,0.35)]"
         } ${isUploading ? "pointer-events-none opacity-80" : ""}`}
       >
         <input
