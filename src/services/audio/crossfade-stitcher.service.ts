@@ -19,6 +19,87 @@ export interface StitchResult {
   selectedTakeCount: number;
 }
 
+/**
+ * Pure JavaScript WAV stitcher for serverless environments (Vercel).
+ * Slices and stitches PCM samples with clean gap timing in milliseconds.
+ */
+async function stitchWavPureJS(
+  sourceFilePath: string,
+  selectedTakes: SpokenTakeChunk[],
+  finalWavPath: string,
+  finalMp3Path: string,
+  targetGapMs: number
+): Promise<StitchResult> {
+  const sourceBuffer = await fs.readFile(sourceFilePath);
+
+  if (sourceBuffer.length < 44 || sourceBuffer.toString("ascii", 0, 4) !== "RIFF") {
+    throw new Error("Source audio is not a valid WAV file for serverless compilation.");
+  }
+
+  const channels = sourceBuffer.readUInt16LE(22) || 1;
+  const sampleRate = sourceBuffer.readUInt32LE(24) || 32000;
+  const bitsPerSample = sourceBuffer.readUInt16LE(34) || 16;
+  const bytesPerSample = (bitsPerSample / 8) * channels;
+
+  const sortedTakes = [...selectedTakes].sort((a, b) => a.startTimeSec - b.startTimeSec);
+  const gapSamples = Math.floor(Math.max(0.04, targetGapMs / 1000) * sampleRate);
+  const gapBytes = gapSamples * bytesPerSample;
+  const gapBuffer = Buffer.alloc(gapBytes, 0);
+
+  const takeBuffers: Buffer[] = [];
+  for (const take of sortedTakes) {
+    const startByte = 44 + Math.floor(take.startTimeSec * sampleRate) * bytesPerSample;
+    const endByte = Math.min(
+      sourceBuffer.length,
+      44 + Math.floor(take.endTimeSec * sampleRate) * bytesPerSample
+    );
+    if (endByte > startByte) {
+      takeBuffers.push(sourceBuffer.subarray(startByte, endByte));
+    }
+  }
+
+  const stitchedChunks: Buffer[] = [];
+  for (let i = 0; i < takeBuffers.length; i++) {
+    stitchedChunks.push(takeBuffers[i]);
+    if (i < takeBuffers.length - 1 && gapBytes > 0) {
+      stitchedChunks.push(gapBuffer);
+    }
+  }
+
+  const allPcm = Buffer.concat(stitchedChunks);
+  const finalWav = Buffer.alloc(44 + allPcm.length);
+
+  finalWav.write("RIFF", 0);
+  finalWav.writeUInt32LE(36 + allPcm.length, 4);
+  finalWav.write("WAVE", 8);
+  finalWav.write("fmt ", 12);
+  finalWav.writeUInt32LE(16, 16);
+  finalWav.writeUInt16LE(1, 20); // PCM
+  finalWav.writeUInt16LE(channels, 22);
+  finalWav.writeUInt32LE(sampleRate, 24);
+  finalWav.writeUInt32LE(sampleRate * bytesPerSample, 28);
+  finalWav.writeUInt16LE(bytesPerSample, 32);
+  finalWav.writeUInt16LE(bitsPerSample, 34);
+  finalWav.write("data", 36);
+  finalWav.writeUInt32LE(allPcm.length, 40);
+
+  allPcm.copy(finalWav, 44);
+
+  await fs.writeFile(finalWavPath, finalWav);
+  await fs.writeFile(finalMp3Path, finalWav);
+
+  const finalDurationSec = Math.round((allPcm.length / (sampleRate * bytesPerSample)) * 100) / 100;
+
+  return {
+    cleanWavFileName: path.basename(finalWavPath),
+    cleanMp3FileName: path.basename(finalMp3Path),
+    finalDurationSec,
+    timeSavedSec: 0,
+    originalDurationSec: 0,
+    selectedTakeCount: selectedTakes.length,
+  };
+}
+
 export async function stitchSelectedTakes(
   sourceFilePath: string,
   fileId: string,
@@ -37,22 +118,25 @@ export async function stitchSelectedTakes(
     throw new Error("No takes were selected for master audio compilation.");
   }
 
-  const tempJobDir = path.join(os.tmpdir(), `fumblecut-job-${fileId}-${Date.now()}`);
-  await fs.mkdir(tempJobDir, { recursive: true });
-
   const cleanWavFileName = `${fileId}-clean-master.wav`;
   const cleanMp3FileName = `${fileId}-clean-master.mp3`;
   const finalWavPath = path.join(uploadsDir, cleanWavFileName);
   const finalMp3Path = path.join(uploadsDir, cleanMp3FileName);
 
+  const ffmpegBin = getFFmpegPath();
+  const ffprobeBin = getFFprobePath();
+
+  // If no ffmpeg binary is present on the system (Vercel serverless), use pure JS PCM stitcher
+  if (!ffmpegBin) {
+    return stitchWavPureJS(sourceFilePath, selectedTakes, finalWavPath, finalMp3Path, targetGapMs);
+  }
+
+  const tempJobDir = path.join(os.tmpdir(), `fumblecut-job-${fileId}-${Date.now()}`);
+  await fs.mkdir(tempJobDir, { recursive: true });
+
   try {
     const gapSec = Math.max(0.04, targetGapMs / 1000);
     const crossfadeDuration = DSP_DEFAULTS.CROSSFADE_MS / 1000; // 0.025s (25ms)
-
-    const ffmpegBin = getFFmpegPath();
-    const ffprobeBin = getFFprobePath();
-
-    // Step 1: Extract each take chunk to a temporary normalized 48kHz WAV
     const slicedFilePaths: string[] = [];
 
     for (let i = 0; i < sortedTakes.length; i++) {

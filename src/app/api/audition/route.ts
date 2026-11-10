@@ -32,8 +32,52 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const ffmpegBin = getFFmpegPath();
+
+    if (!ffmpegBin) {
+      // Pure JS WAV slice streamer for serverless environments (Vercel)
+      const sourceBuffer = await fs.promises.readFile(filePath);
+      if (sourceBuffer.length >= 44 && sourceBuffer.toString("ascii", 0, 4) === "RIFF") {
+        const channels = sourceBuffer.readUInt16LE(22) || 1;
+        const sampleRate = sourceBuffer.readUInt32LE(24) || 32000;
+        const bitsPerSample = sourceBuffer.readUInt16LE(34) || 16;
+        const bytesPerSample = (bitsPerSample / 8) * channels;
+
+        const startByte = 44 + Math.floor(start * sampleRate) * bytesPerSample;
+        const endByte = Math.min(
+          sourceBuffer.length,
+          44 + Math.floor(end * sampleRate) * bytesPerSample
+        );
+        const pcmSlice = sourceBuffer.subarray(startByte, endByte);
+
+        const sliceWav = Buffer.alloc(44 + pcmSlice.length);
+        sliceWav.write("RIFF", 0);
+        sliceWav.writeUInt32LE(36 + pcmSlice.length, 4);
+        sliceWav.write("WAVE", 8);
+        sliceWav.write("fmt ", 12);
+        sliceWav.writeUInt32LE(16, 16);
+        sliceWav.writeUInt16LE(1, 20);
+        sliceWav.writeUInt16LE(channels, 22);
+        sliceWav.writeUInt32LE(sampleRate, 24);
+        sliceWav.writeUInt32LE(sampleRate * bytesPerSample, 28);
+        sliceWav.writeUInt16LE(bytesPerSample, 32);
+        sliceWav.writeUInt16LE(bitsPerSample, 34);
+        sliceWav.write("data", 36);
+        sliceWav.writeUInt32LE(pcmSlice.length, 40);
+        pcmSlice.copy(sliceWav, 44);
+
+        return new Response(sliceWav, {
+          headers: {
+            "Content-Type": "audio/wav",
+            "Content-Length": sliceWav.length.toString(),
+            "Cache-Control": "public, max-age=3600",
+          },
+        });
+      }
+    }
+
     // Spawn FFmpeg to extract slice without writing to disk
-    const ffmpeg = spawn(getFFmpegPath(), [
+    const ffmpeg = spawn(ffmpegBin!, [
       "-ss",
       start.toString(),
       "-to",
