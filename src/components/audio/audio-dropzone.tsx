@@ -216,14 +216,14 @@ export function AudioDropzone({
       </div>
 
       {/* Bolt-style Footer Pill Bar */}
-      <div className="text-center pt-2">
-        <p className="text-[11px] text-slate-400 inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/[0.03] border border-white/[0.06]">
-          <span>Engineered with</span>
-          <span className="font-semibold text-slate-200">✨ Gemini 2.5</span>
-          <span>•</span>
-          <span className="font-semibold text-slate-200">⚡ FFmpeg 9.0</span>
-          <span>•</span>
-          <span className="font-semibold text-slate-200">🛡️ Lossless WAV</span>
+      <div className="flex justify-center items-center pt-1.5 sm:pt-2 px-2 w-full">
+        <p className="text-[9.5px] sm:text-xs text-slate-400 inline-flex items-center justify-center gap-1.5 sm:gap-2.5 px-2.5 sm:px-3.5 py-1 rounded-full bg-white/[0.03] border border-white/[0.06] whitespace-nowrap shadow-sm tracking-tight sm:tracking-normal">
+          <span className="whitespace-nowrap shrink-0">Engineered with</span>
+          <span className="font-semibold text-slate-200 whitespace-nowrap shrink-0">✨ Gemini 2.5</span>
+          <span className="text-slate-600 shrink-0">•</span>
+          <span className="font-semibold text-slate-200 whitespace-nowrap shrink-0">⚡ FFmpeg 9.0</span>
+          <span className="text-slate-600 shrink-0">•</span>
+          <span className="font-semibold text-slate-200 whitespace-nowrap shrink-0">🛡️ Lossless WAV</span>
         </p>
       </div>
     </div>
