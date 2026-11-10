@@ -9,6 +9,7 @@ import { SilenceMetricsCard } from "@/components/dashboard/silence-metrics-card"
 import { TakesReviewGrid } from "@/components/dashboard/takes-review-grid";
 import { GapPacingControl } from "@/components/dashboard/gap-pacing-control";
 import { FinalMasterPlayer } from "@/components/audio/final-master-player";
+import { optimizeAudioIfLarge } from "@/lib/audio-optimizer";
 import type { AudioMetadata, SpokenTakeChunk } from "@/types/acoustic";
 import type { SilenceDetectionResult } from "@/services/audio/silence-detector.service";
 import type { AnalysisOutput } from "@/services/ai/gemini-retake-analyzer.service";
@@ -26,6 +27,27 @@ interface CompilationOutput {
   timeSavedSec: number;
   originalDurationSec: number;
   selectedTakeCount: number;
+}
+
+async function safeFetchJson<T = any>(res: Response, fallbackError: string): Promise<T> {
+  if (!res.ok) {
+    if (res.status === 413) {
+      throw new Error(
+        "File size exceeds Vercel Serverless 4.5 MB limit. Please upload an .mp3 or an audio file under 4.5 MB."
+      );
+    }
+    const text = await res.text();
+    try {
+      const data = JSON.parse(text);
+      throw new Error(data.error || fallbackError);
+    } catch (e: any) {
+      if (e.message && !e.message.startsWith("Unexpected token") && !e.message.includes("JSON")) {
+        throw e;
+      }
+      throw new Error(text.trim() || `${fallbackError} (Status: ${res.status})`);
+    }
+  }
+  return res.json();
 }
 
 export default function HomePage() {
@@ -69,19 +91,18 @@ export default function HomePage() {
     setCompilationResult(null);
 
     try {
+      // Step 1: Pre-optimize oversized audio in-browser to fit Vercel 4.5 MB serverless limit
+      const fileToUpload = await optimizeAudioIfLarge(file);
+
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", fileToUpload);
 
       const res = await fetch("/api/upload", {
         method: "POST",
         body: formData,
       });
 
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to upload audio file.");
-      }
+      const data = await safeFetchJson(res, "Failed to upload audio file.");
 
       setAudioState({
         metadata: data.metadata,
@@ -106,11 +127,7 @@ export default function HomePage() {
         body: JSON.stringify({ fileId: audioState.metadata.fileId, apiKey }),
       });
 
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Acoustic analysis failed.");
-      }
+      const data = await safeFetchJson(res, "Acoustic analysis failed.");
 
       setSilenceResult(data.silenceResult);
       setAnalysisResult(data.analysis);
@@ -138,11 +155,7 @@ export default function HomePage() {
         }),
       });
 
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to compile audio master.");
-      }
+      const data = await safeFetchJson(res, "Failed to compile audio master.");
 
       setCompilationResult(data.result);
 
