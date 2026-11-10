@@ -12,7 +12,7 @@ import { FinalMasterPlayer } from "@/components/audio/final-master-player";
 import type { AudioMetadata, SpokenTakeChunk } from "@/types/acoustic";
 import type { SilenceDetectionResult } from "@/services/audio/silence-detector.service";
 import type { AnalysisOutput } from "@/services/ai/gemini-retake-analyzer.service";
-import { Zap, Shield, Sliders, CheckCircle2, XCircle } from "lucide-react";
+import { CheckCircle2, XCircle } from "lucide-react";
 
 interface UploadedAudioState {
   metadata: AudioMetadata;
@@ -146,7 +146,6 @@ export default function HomePage() {
 
       setCompilationResult(data.result);
 
-      // Scroll to final player smoothly
       setTimeout(() => {
         finalPlayerRef.current?.scrollIntoView({ behavior: "smooth" });
       }, 150);
@@ -170,71 +169,41 @@ export default function HomePage() {
   const selectedTakesDuration = selectedTakes.reduce((sum, t) => sum + t.durationSec, 0);
 
   return (
-    <div className="min-h-screen flex flex-col bg-studio-950">
+    <div className="min-h-screen flex flex-col bg-[#030612] text-slate-100 relative overflow-hidden">
+      {/* High-Intensity Vibrant Bolt.new Electric Blue Glow Layer */}
+      <div className="absolute top-[-100px] left-1/2 -translate-x-1/2 w-[900px] h-[550px] bg-gradient-to-b from-[#0066ff] via-[#0055ff] to-transparent opacity-80 blur-[100px] pointer-events-none rounded-full" />
+      <div className="absolute top-[80px] left-1/2 -translate-x-1/2 w-[650px] h-[350px] bg-sky-400 opacity-40 blur-[80px] pointer-events-none rounded-full" />
+      <div className="absolute top-[200px] left-1/2 -translate-x-1/2 w-[1200px] h-[700px] bg-[#0038e0] opacity-35 blur-[160px] pointer-events-none rounded-full" />
+
       <Header
         onOpenSettings={() => setIsSettingsOpen(true)}
         hasApiKey={Boolean(apiKey)}
       />
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8">
-        <div className="text-center max-w-2xl mx-auto mb-8 pt-2">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-studio-900 border border-studio-800 text-xs text-studio-300 mb-3">
-            <span className="w-2 h-2 rounded-full bg-emerald-400" />
-            <span>Industrial DSP Engine + Gemini 2.5 Intelligence</span>
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white">
-            Clean Voiceovers in One Pass.
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-16 relative z-10">
+        {/* Bolt-style Hero Heading */}
+        <div className="text-center max-w-2xl mx-auto mb-10">
+          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-white leading-tight">
+            What will you clean today?
           </h1>
-          <p className="mt-2.5 text-xs sm:text-sm text-studio-400 leading-relaxed">
-            Upload raw spoken audio. Automatically discard fumbles, cut long dead air with natural human pauses, and stitch the best takes with zero click artifacts.
+          <p className="mt-3 text-sm sm:text-base text-slate-300 font-normal leading-relaxed">
+            Eliminate retakes, fumbles & dead air from your voiceover with AI.
           </p>
         </div>
 
         {uploadError && (
-          <div className="mb-6 p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs text-center max-w-2xl mx-auto">
+          <div className="mb-6 p-4 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-300 text-xs text-center max-w-2xl mx-auto backdrop-blur-md">
             {uploadError}
           </div>
         )}
 
         {!audioState ? (
-          <div>
-            <AudioDropzone
-              onFileSelected={handleFileSelected}
-              isUploading={isUploading}
-            />
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-2xl mx-auto mt-8 text-left">
-              <div className="p-4 rounded-2xl bg-studio-900/40 border border-studio-800">
-                <div className="flex items-center gap-2 text-xs font-semibold text-studio-200 mb-1">
-                  <Zap className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Zero Hard Cuts</span>
-                </div>
-                <p className="text-[11px] text-studio-400 leading-normal">
-                  Preserves breath pre-pads (60ms) and release tails (80ms).
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-studio-900/40 border border-studio-800">
-                <div className="flex items-center gap-2 text-xs font-semibold text-studio-200 mb-1">
-                  <Sliders className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Cadence Control</span>
-                </div>
-                <p className="text-[11px] text-studio-400 leading-normal">
-                  Dynamic 140ms to 420ms pacing for Shorts, YouTube, or Podcasts.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-studio-900/40 border border-studio-800">
-                <div className="flex items-center gap-2 text-xs font-semibold text-studio-200 mb-1">
-                  <Shield className="w-3.5 h-3.5 text-sky-400" />
-                  <span>Air-Gapped Safety</span>
-                </div>
-                <p className="text-[11px] text-studio-400 leading-normal">
-                  Deterministic DSP stitching with zero destructive audio mutation.
-                </p>
-              </div>
-            </div>
-          </div>
+          <AudioDropzone
+            onFileSelected={handleFileSelected}
+            isUploading={isUploading}
+            selectedPresetMs={gapMs}
+            onSelectPreset={setGapMs}
+          />
         ) : (
           <div className="space-y-6 animate-in fade-in duration-200">
             <WaveformPlayer
@@ -250,10 +219,10 @@ export default function HomePage() {
             />
 
             {analysisResult && (
-              <div className="p-4 rounded-2xl bg-studio-900/40 border border-studio-800 flex flex-wrap items-center justify-between gap-3">
+              <div className="p-4 rounded-3xl bg-[#0b101e]/90 border border-white/[0.12] flex flex-wrap items-center justify-between gap-3 backdrop-blur-xl shadow-xl">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-studio-300">AI Intelligence Core:</span>
-                  <span className="text-[11px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-studio-800 text-emerald-400 border border-studio-700">
+                  <span className="text-xs text-slate-300">AI Intelligence Core:</span>
+                  <span className="text-[11px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-bolt-600/20 text-bolt-300 border border-bolt-500/30">
                     {analysisResult.engine === "gemini-2.5-flash"
                       ? "Gemini 2.5 Flash Multimodal"
                       : "Smart Local Heuristic Engine"}
