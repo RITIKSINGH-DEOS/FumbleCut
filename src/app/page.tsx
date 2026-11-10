@@ -54,6 +54,8 @@ async function safeFetchJson<T = any>(res: Response, fallbackError: string): Pro
 export default function HomePage() {
   const [apiKey, setApiKey] = useState("");
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isPromptOnUpload, setIsPromptOnUpload] = useState(false);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
 
   // Cadence Gap preset (Shorts 140ms, YouTube 280ms, Podcast 420ms)
   const [gapMs, setGapMs] = useState(280);
@@ -84,11 +86,41 @@ export default function HomePage() {
     }
   };
 
+  const handleFileSelected = (file: File) => {
+    if (!apiKey) {
+      setPendingFile(file);
+      setIsPromptOnUpload(true);
+      setIsSettingsOpen(true);
+      return;
+    }
+    executeAudioPipeline(file, apiKey);
+  };
+
+  const handleSaveKeyAndProceed = (newKey: string) => {
+    handleSaveApiKey(newKey);
+    setIsPromptOnUpload(false);
+    if (pendingFile) {
+      const fileToRun = pendingFile;
+      setPendingFile(null);
+      executeAudioPipeline(fileToRun, newKey);
+    }
+  };
+
+  const handleProceedWithoutKey = () => {
+    setIsPromptOnUpload(false);
+    setIsSettingsOpen(false);
+    if (pendingFile) {
+      const fileToRun = pendingFile;
+      setPendingFile(null);
+      executeAudioPipeline(fileToRun, "");
+    }
+  };
+
   /**
    * 1-Click Auto-Clean Pipeline:
-   * Uploads raw audio -> trims silences naturally -> selects best takes with Gemini -> stitches master with crossfading.
+   * Uploads raw audio -> trims silences naturally -> selects best takes with Gemini AI -> stitches master with crossfading.
    */
-  const handleFileSelected = async (file: File) => {
+  const executeAudioPipeline = async (file: File, keyToUse: string) => {
     setIsProcessing(true);
     setUploadError(null);
     setCompilationResult(null);
@@ -112,13 +144,17 @@ export default function HomePage() {
       const fileId = uploadData.metadata.fileId;
       const rawDuration = uploadData.metadata.durationSec;
 
-      // Step 3: Detect silences and select best takes via Gemini 2.5 Flash / Smart Heuristic
-      setProcessingStep("AI evaluating retakes, dropping fumbles & selecting single best takes...");
+      // Step 3: Detect silences and select best takes via Gemini AI or Safe Acoustic Engine
+      setProcessingStep(
+        keyToUse
+          ? "Gemini AI transcribing speech & eliminating duplicate retakes..."
+          : "Analyzing pauses & removing mouth clicks with Safe Acoustic Engine..."
+      );
       const analyzeFormData = new FormData();
       analyzeFormData.append("fileId", fileId);
       analyzeFormData.append("file", fileToUpload);
-      if (apiKey) {
-        analyzeFormData.append("apiKey", apiKey);
+      if (keyToUse) {
+        analyzeFormData.append("apiKey", keyToUse);
       }
 
       const analyzeRes = await fetch("/api/analyze", {
@@ -159,7 +195,7 @@ export default function HomePage() {
         totalTakes: allTakes.length,
         selectedCount: selectedTakes.length,
         droppedCount: allTakes.length - selectedTakes.length,
-        engine: analyzeData.analysis?.engine || "smart-heuristic",
+        engine: analyzeData.analysis?.engine || (keyToUse ? "gemini-2.0-flash" : "safe-acoustic"),
         allTakes,
       });
 
@@ -366,9 +402,14 @@ export default function HomePage() {
 
       <ApiKeyModal
         isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
+        onClose={() => {
+          setIsSettingsOpen(false);
+          setIsPromptOnUpload(false);
+        }}
         apiKey={apiKey}
-        onSaveApiKey={handleSaveApiKey}
+        onSaveApiKey={handleSaveKeyAndProceed}
+        onProceedWithoutKey={handleProceedWithoutKey}
+        isPromptOnUpload={isPromptOnUpload}
       />
     </div>
   );

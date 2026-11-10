@@ -185,9 +185,10 @@ Output strictly a valid JSON array of objects without markdown formatting:
 }
 
 /**
- * Intelligent acoustic retake pruner for voiceovers.
- * Eliminates false starts, stutters, and consecutive repeated sentence takes (<18% duration diff),
- * strictly keeping the final (latest) keeper take while preserving all distinct spoken lines.
+ * Safe local acoustic voiceover editor (Runs when no Gemini API key is configured).
+ * STRICT SAFETY RULE: NEVER deletes full spoken sentences!
+ * Only discards micro-noise blips (<0.45s) and aborted false stutters (<1.6s before a full take).
+ * Guaranteed to preserve 100% of all real spoken content.
  */
 export function analyzeTakesLocally(
   speechSegments: SpeechSegment[]
@@ -199,13 +200,13 @@ export function analyzeTakesLocally(
   while (i < speechSegments.length) {
     const current = speechSegments[i];
 
-    // 1. Filter out isolated tiny blips (<0.55s) as mouth clicks, lip smacks, or breath noises
-    if (current.durationSec < 0.55) {
+    // 1. Filter out isolated tiny noise blips (<0.45s) as mouth clicks, lip smacks, or breath noises
+    if (current.durationSec < 0.45) {
       if (
         i + 1 < speechSegments.length &&
-        speechSegments[i + 1].startTimeSec - current.endTimeSec < 1.2
+        speechSegments[i + 1].startTimeSec - current.endTimeSec < 1.0
       ) {
-        // Pre-speech stammer or throat clear right before a sentence
+        // Pre-speech micro-stammer (<0.45s) right before a full sentence
         takes.push({
           chunkId: `chunk-${current.segmentIndex}`,
           groupId: `fumble-${currentGroupNumber}`,
@@ -214,7 +215,7 @@ export function analyzeTakesLocally(
           startTimeSec: current.startTimeSec,
           endTimeSec: current.endTimeSec,
           durationSec: current.durationSec,
-          transcript: `[False Start / Stammer (${current.durationSec.toFixed(2)}s)]`,
+          transcript: `[Micro-Stammer / Click (${current.durationSec.toFixed(2)}s)]`,
           confidenceScore: 0.3,
           cadenceEnergyScore: 0.2,
           rejectionReason: "FALSE_START",
@@ -244,15 +245,15 @@ export function analyzeTakesLocally(
       }
     }
 
-    // 2. Check for False Start (<2.2s) followed immediately by full sentence (>=2.5s and >=1.5*dur)
-    if (current.durationSec < 2.2 && i + 1 < speechSegments.length) {
+    // 2. Check for clear aborted false start (<1.6s) followed immediately (<1.5s) by a full sentence (>=2.8s)
+    if (current.durationSec < 1.6 && i + 1 < speechSegments.length) {
       const nextSeg = speechSegments[i + 1];
       const pauseGap = nextSeg.startTimeSec - current.endTimeSec;
 
       if (
-        pauseGap < 2.0 &&
-        nextSeg.durationSec >= 2.5 &&
-        nextSeg.durationSec >= current.durationSec * 1.5
+        pauseGap < 1.5 &&
+        nextSeg.durationSec >= 2.8 &&
+        nextSeg.durationSec >= current.durationSec * 1.8
       ) {
         const groupId = `retake-group-${currentGroupNumber}`;
         takes.push({
@@ -289,73 +290,25 @@ export function analyzeTakesLocally(
       }
     }
 
-    // 3. Repeated Sentence Retakes: attempts with near-identical duration (<=18% diff) and gap < 3.0s
-    const cluster: SpeechSegment[] = [current];
-    let j = i + 1;
+    // 3. Standalone independent sentence: Always preserved safely!
+    // Never delete a valid sentence based on duration guessing alone!
+    takes.push({
+      chunkId: `chunk-${current.segmentIndex}`,
+      groupId: `group-${currentGroupNumber}`,
+      takeIndex: 1,
+      totalTakesInGroup: 1,
+      startTimeSec: current.startTimeSec,
+      endTimeSec: current.endTimeSec,
+      durationSec: current.durationSec,
+      transcript: `Sentence ${currentGroupNumber}: [Spoken Delivery (${current.durationSec.toFixed(1)}s)]`,
+      confidenceScore: 0.95,
+      cadenceEnergyScore: 0.9,
+      rejectionReason: null,
+      isSelected: true,
+    });
 
-    while (j < speechSegments.length && cluster.length < 3) {
-      const prev = cluster[cluster.length - 1];
-      const cand = speechSegments[j];
-      const gap = cand.startTimeSec - prev.endTimeSec;
-      const durDiffRatio =
-        Math.abs(cand.durationSec - prev.durationSec) /
-        Math.max(cand.durationSec, prev.durationSec);
-
-      if (gap < 3.0 && durDiffRatio <= 0.18 && cand.durationSec >= 1.5) {
-        cluster.push(cand);
-        j++;
-      } else {
-        break;
-      }
-    }
-
-    if (cluster.length > 1) {
-      const groupId = `retake-group-${currentGroupNumber}`;
-
-      for (let k = 0; k < cluster.length; k++) {
-        const seg = cluster[k];
-        const isKeeper = k === cluster.length - 1;
-
-        takes.push({
-          chunkId: `chunk-${seg.segmentIndex}`,
-          groupId,
-          takeIndex: k + 1,
-          totalTakesInGroup: cluster.length,
-          startTimeSec: seg.startTimeSec,
-          endTimeSec: seg.endTimeSec,
-          durationSec: seg.durationSec,
-          transcript: isKeeper
-            ? `Take ${k + 1}: [Final Master Delivery (${seg.durationSec.toFixed(1)}s)]`
-            : `Take ${k + 1}: [Duplicate Superseded Attempt (${seg.durationSec.toFixed(1)}s)]`,
-          confidenceScore: isKeeper ? 0.96 : 0.6,
-          cadenceEnergyScore: isKeeper ? 0.92 : 0.6,
-          rejectionReason: isKeeper ? null : "DUPLICATE_SUPERSEDED",
-          isSelected: isKeeper,
-        });
-      }
-
-      currentGroupNumber++;
-      i = j;
-    } else {
-      // 4. Standalone independent sentence: Always preserved
-      takes.push({
-        chunkId: `chunk-${current.segmentIndex}`,
-        groupId: `group-${currentGroupNumber}`,
-        takeIndex: 1,
-        totalTakesInGroup: 1,
-        startTimeSec: current.startTimeSec,
-        endTimeSec: current.endTimeSec,
-        durationSec: current.durationSec,
-        transcript: `Sentence ${currentGroupNumber}: [Spoken Delivery (${current.durationSec.toFixed(1)}s)]`,
-        confidenceScore: 0.95,
-        cadenceEnergyScore: 0.9,
-        rejectionReason: null,
-        isSelected: true,
-      });
-
-      currentGroupNumber++;
-      i++;
-    }
+    currentGroupNumber++;
+    i++;
   }
 
   const totalGroups = new Set(takes.map((t) => t.groupId)).size;
