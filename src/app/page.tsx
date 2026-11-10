@@ -7,14 +7,25 @@ import { AudioDropzone } from "@/components/audio/audio-dropzone";
 import { WaveformPlayer } from "@/components/audio/waveform-player";
 import { SilenceMetricsCard } from "@/components/dashboard/silence-metrics-card";
 import { TakesReviewGrid } from "@/components/dashboard/takes-review-grid";
+import { GapPacingControl } from "@/components/dashboard/gap-pacing-control";
 import type { AudioMetadata, SpokenTakeChunk } from "@/types/acoustic";
 import type { SilenceDetectionResult } from "@/services/audio/silence-detector.service";
 import type { AnalysisOutput } from "@/services/ai/gemini-retake-analyzer.service";
-import { Sparkles, Zap, Shield, Sliders, CheckCircle2, XCircle } from "lucide-react";
+import { Sparkles, Zap, Shield, Sliders, CheckCircle2, XCircle, Download, FileAudio } from "lucide-react";
+import { formatSecondsToTimestamp } from "@/lib/utils";
 
 interface UploadedAudioState {
   metadata: AudioMetadata;
   audioUrl: string;
+}
+
+interface CompilationOutput {
+  cleanWavUrl: string;
+  cleanMp3Url: string;
+  finalDurationSec: number;
+  timeSavedSec: number;
+  originalDurationSec: number;
+  selectedTakeCount: number;
 }
 
 export default function HomePage() {
@@ -28,6 +39,10 @@ export default function HomePage() {
   const [silenceResult, setSilenceResult] = useState<SilenceDetectionResult | null>(null);
   const [analysisResult, setAnalysisResult] = useState<AnalysisOutput | null>(null);
   const [takes, setTakes] = useState<SpokenTakeChunk[]>([]);
+
+  const [gapMs, setGapMs] = useState(280);
+  const [isCompiling, setIsCompiling] = useState(false);
+  const [compilationResult, setCompilationResult] = useState<CompilationOutput | null>(null);
 
   useEffect(() => {
     const saved = localStorage.getItem("fumblecut_gemini_key");
@@ -49,6 +64,7 @@ export default function HomePage() {
     setSilenceResult(null);
     setAnalysisResult(null);
     setTakes([]);
+    setCompilationResult(null);
 
     try {
       const formData = new FormData();
@@ -104,13 +120,47 @@ export default function HomePage() {
     }
   };
 
+  const handleCompile = async () => {
+    if (!audioState || takes.length === 0) return;
+    setIsCompiling(true);
+    setUploadError(null);
+
+    try {
+      const res = await fetch("/api/compile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fileId: audioState.metadata.fileId,
+          targetGapMs: gapMs,
+          takes,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to compile audio master.");
+      }
+
+      setCompilationResult(data.result);
+    } catch (err: any) {
+      setUploadError(err?.message || "Failed to stitch audio takes.");
+    } finally {
+      setIsCompiling(false);
+    }
+  };
+
   const handleReset = () => {
     setAudioState(null);
     setSilenceResult(null);
     setAnalysisResult(null);
     setTakes([]);
+    setCompilationResult(null);
     setUploadError(null);
   };
+
+  const selectedTakes = takes.filter((t) => t.isSelected);
+  const selectedTakesDuration = selectedTakes.reduce((sum, t) => sum + t.durationSec, 0);
 
   return (
     <div className="min-h-screen flex flex-col bg-studio-950">
@@ -218,11 +268,68 @@ export default function HomePage() {
             )}
 
             {takes.length > 0 && (
-              <TakesReviewGrid
-                takes={takes}
-                fileId={audioState.metadata.fileId}
-                onUpdateTakes={setTakes}
-              />
+              <>
+                <TakesReviewGrid
+                  takes={takes}
+                  fileId={audioState.metadata.fileId}
+                  onUpdateTakes={setTakes}
+                />
+
+                <GapPacingControl
+                  gapMs={gapMs}
+                  onGapChange={setGapMs}
+                  selectedTakeCount={selectedTakes.length}
+                  selectedTakesDurationSec={selectedTakesDuration}
+                  rawDurationSec={audioState.metadata.durationSec}
+                  isCompiling={isCompiling}
+                  onCompile={handleCompile}
+                />
+              </>
+            )}
+
+            {compilationResult && (
+              <div className="p-6 rounded-3xl bg-studio-900/80 border border-emerald-500/30 shadow-2xl space-y-4 animate-in fade-in duration-300">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                      <Sparkles className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="text-base font-semibold text-white">Clean Master Voiceover Assembled</h4>
+                      <p className="text-xs text-studio-400">
+                        {compilationResult.selectedTakeCount} takes crossfaded smoothly with {gapMs}ms pacing.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="text-right">
+                    <span className="text-xs text-studio-400 block">Clean Runtime</span>
+                    <span className="font-mono text-base font-bold text-emerald-400">
+                      {formatSecondsToTimestamp(compilationResult.finalDurationSec)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 pt-2">
+                  <a
+                    href={compilationResult.cleanWavUrl}
+                    download="clean-voiceover-master.wav"
+                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-bold transition shadow-md shadow-emerald-500/20"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Download Studio Master (.WAV 48kHz)</span>
+                  </a>
+
+                  <a
+                    href={compilationResult.cleanMp3Url}
+                    download="clean-voiceover-master.mp3"
+                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-studio-800 hover:bg-studio-700 text-white text-xs font-semibold border border-studio-700 transition"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Download MP3 (320 kbps)</span>
+                  </a>
+                </div>
+              </div>
             )}
           </div>
         )}
