@@ -58,6 +58,7 @@ export default function HomePage() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [audioState, setAudioState] = useState<UploadedAudioState | null>(null);
+  const [rawFile, setRawFile] = useState<File | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -107,10 +108,14 @@ export default function HomePage() {
 
       const data = await safeFetchJson(res, "Failed to upload audio file.");
 
+      // In browser, create instant local blob URL for WaveSurfer to avoid 404 container mismatch
+      const localAudioUrl = URL.createObjectURL(fileToUpload);
+
       setAudioState({
         metadata: data.metadata,
-        audioUrl: data.audioUrl,
+        audioUrl: localAudioUrl,
       });
+      setRawFile(fileToUpload);
     } catch (err: any) {
       setUploadError(err?.message || "An unexpected error occurred during upload.");
     } finally {
@@ -124,10 +129,18 @@ export default function HomePage() {
     setUploadError(null);
 
     try {
+      const formData = new FormData();
+      formData.append("fileId", audioState.metadata.fileId);
+      if (rawFile) {
+        formData.append("file", rawFile);
+      }
+      if (apiKey) {
+        formData.append("apiKey", apiKey);
+      }
+
       const res = await fetch("/api/analyze", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileId: audioState.metadata.fileId, apiKey }),
+        body: formData,
       });
 
       const data = await safeFetchJson(res, "Acoustic analysis failed.");
@@ -148,14 +161,17 @@ export default function HomePage() {
     setUploadError(null);
 
     try {
+      const formData = new FormData();
+      formData.append("fileId", audioState.metadata.fileId);
+      formData.append("targetGapMs", gapMs.toString());
+      formData.append("takes", JSON.stringify(takes));
+      if (rawFile) {
+        formData.append("file", rawFile);
+      }
+
       const res = await fetch("/api/compile", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fileId: audioState.metadata.fileId,
-          targetGapMs: gapMs,
-          takes,
-        }),
+        body: formData,
       });
 
       const data = await safeFetchJson(res, "Failed to compile audio master.");
@@ -174,6 +190,7 @@ export default function HomePage() {
 
   const handleReset = () => {
     setAudioState(null);
+    setRawFile(null);
     setSilenceResult(null);
     setAnalysisResult(null);
     setTakes([]);
@@ -264,6 +281,7 @@ export default function HomePage() {
                 <TakesReviewGrid
                   takes={takes}
                   fileId={audioState.metadata.fileId}
+                  audioSourceUrl={audioState.audioUrl}
                   onUpdateTakes={setTakes}
                 />
 

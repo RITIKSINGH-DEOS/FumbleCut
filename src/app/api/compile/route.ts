@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
-import { getFilePathByFileId } from "@/services/audio/file-storage.service";
+import { getFilePathByFileId, saveUploadedFile } from "@/services/audio/file-storage.service";
 import { extractAudioMetadata } from "@/services/audio/ffmpeg-metadata.service";
 import { stitchSelectedTakes } from "@/services/audio/crossfade-stitcher.service";
 import type { SpokenTakeChunk } from "@/types/acoustic";
@@ -10,8 +10,28 @@ export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { fileId, targetGapMs = 280, takes } = body;
+    let fileId: string | null = null;
+    let targetGapMs: number = 280;
+    let takes: SpokenTakeChunk[] = [];
+    let uploadedFile: File | null = null;
+
+    const contentType = req.headers.get("content-type") || "";
+
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await req.formData();
+      fileId = formData.get("fileId") as string | null;
+      targetGapMs = parseInt((formData.get("targetGapMs") as string) || "280", 10);
+      const takesStr = formData.get("takes") as string | null;
+      if (takesStr) {
+        takes = JSON.parse(takesStr);
+      }
+      uploadedFile = formData.get("file") as File | null;
+    } else {
+      const body = await req.json();
+      fileId = body.fileId;
+      targetGapMs = body.targetGapMs || 280;
+      takes = body.takes || [];
+    }
 
     if (!fileId || !takes || !Array.isArray(takes)) {
       return NextResponse.json(
@@ -29,10 +49,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const filePath = await getFilePathByFileId(fileId);
+    let filePath = await getFilePathByFileId(fileId);
+
+    // If file missing on this container (serverless), restore from request payload
+    if ((!filePath || !fs.existsSync(filePath)) && uploadedFile) {
+      const arrayBuffer = await uploadedFile.arrayBuffer();
+      const saved = await saveUploadedFile(fileId, uploadedFile.name, Buffer.from(arrayBuffer));
+      filePath = saved.filePath;
+    }
+
     if (!filePath || !fs.existsSync(filePath)) {
       return NextResponse.json(
-        { error: "Source audio file not found." },
+        { error: "Source audio file not found on current serverless container." },
         { status: 404 }
       );
     }

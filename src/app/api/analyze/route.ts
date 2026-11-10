@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
-import { getFilePathByFileId } from "@/services/audio/file-storage.service";
+import { getFilePathByFileId, saveUploadedFile } from "@/services/audio/file-storage.service";
 import { extractAudioMetadata } from "@/services/audio/ffmpeg-metadata.service";
 import { analyzeAudioSilences } from "@/services/audio/silence-detector.service";
 import { processSpeechTakes } from "@/services/ai/gemini-retake-analyzer.service";
@@ -10,8 +10,22 @@ export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { fileId, apiKey } = body;
+    let fileId: string | null = null;
+    let apiKey: string = "";
+    let uploadedFile: File | null = null;
+
+    const contentType = req.headers.get("content-type") || "";
+
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await req.formData();
+      fileId = formData.get("fileId") as string | null;
+      apiKey = (formData.get("apiKey") as string) || "";
+      uploadedFile = formData.get("file") as File | null;
+    } else {
+      const body = await req.json();
+      fileId = body.fileId;
+      apiKey = body.apiKey || "";
+    }
 
     if (!fileId) {
       return NextResponse.json(
@@ -20,10 +34,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const filePath = await getFilePathByFileId(fileId);
+    // In serverless (Vercel), if file is provided in request, persist it to the active container's /tmp
+    let filePath = await getFilePathByFileId(fileId);
+
+    if ((!filePath || !fs.existsSync(filePath)) && uploadedFile) {
+      const arrayBuffer = await uploadedFile.arrayBuffer();
+      const saved = await saveUploadedFile(fileId, uploadedFile.name, Buffer.from(arrayBuffer));
+      filePath = saved.filePath;
+    }
+
     if (!filePath || !fs.existsSync(filePath)) {
       return NextResponse.json(
-        { error: "Audio file not found." },
+        { error: "Audio file not found on current serverless container." },
         { status: 404 }
       );
     }

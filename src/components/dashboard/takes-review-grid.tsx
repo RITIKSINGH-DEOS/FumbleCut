@@ -8,12 +8,14 @@ import { Layers } from "lucide-react";
 interface TakesReviewGridProps {
   takes: SpokenTakeChunk[];
   fileId: string;
+  audioSourceUrl?: string;
   onUpdateTakes: (newTakes: SpokenTakeChunk[]) => void;
 }
 
 export function TakesReviewGrid({
   takes,
   fileId,
+  audioSourceUrl,
   onUpdateTakes,
 }: TakesReviewGridProps) {
   const [activePlayingId, setActivePlayingId] = useState<string | null>(null);
@@ -40,6 +42,35 @@ export function TakesReviewGrid({
 
     if (audioPlayerRef.current) {
       audioPlayerRef.current.pause();
+    }
+
+    // Instant browser-native slice auditioning using local audio source URL
+    if (audioSourceUrl) {
+      const audio = new Audio(audioSourceUrl);
+      audio.currentTime = Math.max(0, start);
+
+      const checkTime = () => {
+        if (audio.currentTime >= end) {
+          audio.pause();
+          audio.removeEventListener("timeupdate", checkTime);
+          setActivePlayingId(null);
+        }
+      };
+
+      audio.addEventListener("timeupdate", checkTime);
+      audio.onended = () => {
+        audio.removeEventListener("timeupdate", checkTime);
+        setActivePlayingId(null);
+      };
+      audio.onerror = () => {
+        audio.removeEventListener("timeupdate", checkTime);
+        setActivePlayingId(null);
+      };
+
+      audio.play().catch(() => setActivePlayingId(null));
+      audioPlayerRef.current = audio;
+      setActivePlayingId(chunkId);
+      return;
     }
 
     const auditionUrl = `/api/audition?fileId=${fileId}&start=${start}&end=${end}`;
