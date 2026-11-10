@@ -1,19 +1,18 @@
-import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
-import ffprobeInstaller from "@ffprobe-installer/ffprobe";
-import { execSync } from "child_process";
+/**
+ * Safe Audio Binary Resolver
+ * Probes system PATH for ffmpeg/ffprobe without crashing serverless environments.
+ * Returns null if no binary is present so services can cleanly use pure JS DSP fallbacks.
+ */
 
 let cachedFFmpegPath: string | null = null;
 let cachedFFprobePath: string | null = null;
 
-/**
- * Returns the path to the ffmpeg executable.
- * First probes system PATH; if unavailable (like on Vercel Serverless),
- * falls back to @ffmpeg-installer/ffmpeg.
- */
-export function getFFmpegPath(): string {
+export function getFFmpegPath(): string | null {
   if (cachedFFmpegPath) return cachedFFmpegPath;
 
+  // 1. First probe if system ffmpeg is available in PATH
   try {
+    const { execSync } = require("child_process");
     execSync("ffmpeg -version", { stdio: "ignore" });
     cachedFFmpegPath = "ffmpeg";
     return "ffmpeg";
@@ -21,22 +20,28 @@ export function getFFmpegPath(): string {
     // System ffmpeg not available in PATH
   }
 
-  if (ffmpegInstaller && ffmpegInstaller.path) {
-    cachedFFmpegPath = ffmpegInstaller.path;
-    return cachedFFmpegPath;
+  // 2. Safe optional require (will not throw at module load)
+  try {
+    const installer = require("@ffmpeg-installer/ffmpeg");
+    if (installer && installer.path) {
+      const fs = require("fs");
+      if (fs.existsSync(installer.path)) {
+        cachedFFmpegPath = installer.path;
+        return cachedFFmpegPath;
+      }
+    }
+  } catch {
+    // Installer unavailable or unsupported platform
   }
 
-  return "ffmpeg";
+  return null;
 }
 
-/**
- * Returns the path to the ffprobe executable.
- * First probes system PATH; if unavailable, falls back to @ffprobe-installer/ffprobe.
- */
-export function getFFprobePath(): string {
+export function getFFprobePath(): string | null {
   if (cachedFFprobePath) return cachedFFprobePath;
 
   try {
+    const { execSync } = require("child_process");
     execSync("ffprobe -version", { stdio: "ignore" });
     cachedFFprobePath = "ffprobe";
     return "ffprobe";
@@ -44,10 +49,18 @@ export function getFFprobePath(): string {
     // System ffprobe not available in PATH
   }
 
-  if (ffprobeInstaller && ffprobeInstaller.path) {
-    cachedFFprobePath = ffprobeInstaller.path;
-    return cachedFFprobePath;
+  try {
+    const installer = require("@ffprobe-installer/ffprobe");
+    if (installer && installer.path) {
+      const fs = require("fs");
+      if (fs.existsSync(installer.path)) {
+        cachedFFprobePath = installer.path;
+        return cachedFFprobePath;
+      }
+    }
+  } catch {
+    // Installer unavailable or unsupported platform
   }
 
-  return "ffprobe";
+  return null;
 }

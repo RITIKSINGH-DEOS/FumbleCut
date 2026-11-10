@@ -44,7 +44,10 @@ async function safeFetchJson<T = any>(res: Response, fallbackError: string): Pro
       if (e.message && !e.message.startsWith("Unexpected token") && !e.message.includes("JSON")) {
         throw e;
       }
-      throw new Error(text.trim() || `${fallbackError} (Status: ${res.status})`);
+      if (text.includes("500") && text.includes("Internal Server Error")) {
+        throw new Error("Server temporary error (500). Please retry in a moment.");
+      }
+      throw new Error(text.slice(0, 150).trim() || `${fallbackError} (Status: ${res.status})`);
     }
   }
   return res.json();

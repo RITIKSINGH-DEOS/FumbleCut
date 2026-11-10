@@ -1,3 +1,4 @@
+import fs from "fs/promises";
 import { exec } from "child_process";
 import { promisify } from "util";
 import { DSP_DEFAULTS } from "@/lib/constants";
@@ -26,13 +27,97 @@ export interface SilenceDetectionResult {
   totalDeadAirRemovedSec: number;
 }
 
+/**
+ * Pure JavaScript PCM silence detector for WAV files.
+ * Runs in-memory with zero external binaries, perfect for serverless (Vercel).
+ */
+async function detectSilencesPureJS(
+  filePath: string,
+  thresholdDb: number,
+  minDurationSec: number
+): Promise<SilenceInterval[]> {
+  try {
+    const buffer = await fs.readFile(filePath);
+    if (buffer.length < 44 || buffer.toString("ascii", 0, 4) !== "RIFF") return [];
+
+    const channels = buffer.readUInt16LE(22) || 1;
+    const sampleRate = buffer.readUInt32LE(24) || 32000;
+    const bitsPerSample = buffer.readUInt16LE(34) || 16;
+    if (bitsPerSample !== 16) return [];
+
+    const thresholdLinear = Math.pow(10, thresholdDb / 20); // -40dB => ~0.01
+    const blockSize = Math.floor(sampleRate * 0.05); // 50ms window
+    const bytesPerBlock = blockSize * channels * 2;
+
+    const intervals: SilenceInterval[] = [];
+    let currentStartSec: number | null = null;
+    let offset = 44;
+
+    while (offset + bytesPerBlock <= buffer.length) {
+      let sumSquares = 0;
+      let count = 0;
+
+      for (let i = 0; i < blockSize; i++) {
+        const sample = buffer.readInt16LE(offset + i * channels * 2) / 32768.0;
+        sumSquares += sample * sample;
+        count++;
+      }
+
+      const rms = Math.sqrt(sumSquares / Math.max(1, count));
+      const currentTimeSec = (offset - 44) / (sampleRate * channels * 2);
+
+      if (rms < thresholdLinear) {
+        if (currentStartSec === null) {
+          currentStartSec = currentTimeSec;
+        }
+      } else {
+        if (currentStartSec !== null) {
+          const durationSec = currentTimeSec - currentStartSec;
+          if (durationSec >= minDurationSec) {
+            intervals.push({
+              startSec: Math.round(currentStartSec * 1000) / 1000,
+              endSec: Math.round(currentTimeSec * 1000) / 1000,
+              durationSec: Math.round(durationSec * 1000) / 1000,
+            });
+          }
+          currentStartSec = null;
+        }
+      }
+
+      offset += bytesPerBlock;
+    }
+
+    if (currentStartSec !== null) {
+      const totalAudioSec = (buffer.length - 44) / (sampleRate * channels * 2);
+      const durationSec = totalAudioSec - currentStartSec;
+      if (durationSec >= minDurationSec) {
+        intervals.push({
+          startSec: Math.round(currentStartSec * 1000) / 1000,
+          endSec: Math.round(totalAudioSec * 1000) / 1000,
+          durationSec: Math.round(durationSec * 1000) / 1000,
+        });
+      }
+    }
+
+    return intervals;
+  } catch {
+    return [];
+  }
+}
+
 export async function detectSilenceIntervals(
   filePath: string,
   thresholdDb: number = DSP_DEFAULTS.SILENCE_THRESHOLD_DB,
   minDurationSec: number = DSP_DEFAULTS.MIN_SILENCE_DURATION_SEC
 ): Promise<SilenceInterval[]> {
+  const ffmpegBin = getFFmpegPath();
+
+  // If no native FFmpeg is present (Vercel serverless), use fast in-memory PCM silence detector
+  if (!ffmpegBin) {
+    return detectSilencesPureJS(filePath, thresholdDb, minDurationSec);
+  }
+
   try {
-    const ffmpegBin = getFFmpegPath();
     const cmd = `"${ffmpegBin}" -i "${filePath}" -af silencedetect=noise=${thresholdDb}dB:d=${minDurationSec} -f null -`;
     const { stderr } = await execAsync(cmd, { maxBuffer: 10 * 1024 * 1024 });
 
