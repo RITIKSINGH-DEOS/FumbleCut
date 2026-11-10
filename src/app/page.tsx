@@ -4,21 +4,11 @@ import React, { useState, useEffect, useRef } from "react";
 import { Header } from "@/components/layout/header";
 import { ApiKeyModal } from "@/components/settings/api-key-modal";
 import { AudioDropzone } from "@/components/audio/audio-dropzone";
-import { WaveformPlayer } from "@/components/audio/waveform-player";
-import { SilenceMetricsCard } from "@/components/dashboard/silence-metrics-card";
-import { TakesReviewGrid } from "@/components/dashboard/takes-review-grid";
-import { GapPacingControl } from "@/components/dashboard/gap-pacing-control";
 import { FinalMasterPlayer } from "@/components/audio/final-master-player";
 import { optimizeAudioIfLarge } from "@/lib/audio-optimizer";
 import type { AudioMetadata, SpokenTakeChunk } from "@/types/acoustic";
-import type { SilenceDetectionResult } from "@/services/audio/silence-detector.service";
-import type { AnalysisOutput } from "@/services/ai/gemini-retake-analyzer.service";
-import { CheckCircle2, XCircle } from "lucide-react";
-
-interface UploadedAudioState {
-  metadata: AudioMetadata;
-  audioUrl: string;
-}
+import { Sparkles, Loader2, CheckCircle2, ChevronDown, ChevronUp, RotateCcw } from "lucide-react";
+import { formatBytes, formatSecondsToTimestamp } from "@/lib/utils";
 
 interface CompilationOutput {
   cleanWavUrl: string;
@@ -27,6 +17,14 @@ interface CompilationOutput {
   timeSavedSec: number;
   originalDurationSec: number;
   selectedTakeCount: number;
+}
+
+interface AnalysisSummary {
+  totalTakes: number;
+  selectedCount: number;
+  droppedCount: number;
+  engine: string;
+  allTakes: SpokenTakeChunk[];
 }
 
 async function safeFetchJson<T = any>(res: Response, fallbackError: string): Promise<T> {
@@ -56,19 +54,19 @@ async function safeFetchJson<T = any>(res: Response, fallbackError: string): Pro
 export default function HomePage() {
   const [apiKey, setApiKey] = useState("");
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
-  const [audioState, setAudioState] = useState<UploadedAudioState | null>(null);
-  const [rawFile, setRawFile] = useState<File | null>(null);
+
+  // Cadence Gap preset (Shorts 140ms, YouTube 280ms, Podcast 420ms)
+  const [gapMs, setGapMs] = useState(280);
+
+  // 1-Click Processing State
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [processingStep, setProcessingStep] = useState<string>("");
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [silenceResult, setSilenceResult] = useState<SilenceDetectionResult | null>(null);
-  const [analysisResult, setAnalysisResult] = useState<AnalysisOutput | null>(null);
-  const [takes, setTakes] = useState<SpokenTakeChunk[]>([]);
-
-  const [gapMs, setGapMs] = useState(280);
-  const [isCompiling, setIsCompiling] = useState(false);
+  // Final Output State
   const [compilationResult, setCompilationResult] = useState<CompilationOutput | null>(null);
+  const [analysisSummary, setAnalysisSummary] = useState<AnalysisSummary | null>(null);
+  const [showCutDetails, setShowCutDetails] = useState(false);
 
   const finalPlayerRef = useRef<HTMLDivElement>(null);
 
@@ -86,120 +84,102 @@ export default function HomePage() {
     }
   };
 
+  /**
+   * 1-Click Auto-Clean Pipeline:
+   * Uploads raw audio -> trims silences naturally -> selects best takes with Gemini -> stitches master with crossfading.
+   */
   const handleFileSelected = async (file: File) => {
-    setIsUploading(true);
+    setIsProcessing(true);
     setUploadError(null);
-    setSilenceResult(null);
-    setAnalysisResult(null);
-    setTakes([]);
     setCompilationResult(null);
+    setAnalysisSummary(null);
 
     try {
-      // Step 1: Pre-optimize oversized audio in-browser to fit Vercel 4.5 MB serverless limit
+      // Step 1: Pre-optimize oversized audio in-browser if needed
+      setProcessingStep("Optimizing acoustic profile & checking payload...");
       const fileToUpload = await optimizeAudioIfLarge(file);
 
-      const formData = new FormData();
-      formData.append("file", fileToUpload);
+      // Step 2: Ingest raw audio
+      setProcessingStep("Ingesting voiceover & extracting acoustic timeline...");
+      const uploadFormData = new FormData();
+      uploadFormData.append("file", fileToUpload);
 
-      const res = await fetch("/api/upload", {
+      const uploadRes = await fetch("/api/upload", {
         method: "POST",
-        body: formData,
+        body: uploadFormData,
       });
+      const uploadData = await safeFetchJson(uploadRes, "Upload failed.");
+      const fileId = uploadData.metadata.fileId;
+      const rawDuration = uploadData.metadata.durationSec;
 
-      const data = await safeFetchJson(res, "Failed to upload audio file.");
-
-      // In browser, create instant local blob URL for WaveSurfer to avoid 404 container mismatch
-      const localAudioUrl = URL.createObjectURL(fileToUpload);
-
-      setAudioState({
-        metadata: data.metadata,
-        audioUrl: localAudioUrl,
-      });
-      setRawFile(fileToUpload);
-    } catch (err: any) {
-      setUploadError(err?.message || "An unexpected error occurred during upload.");
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
-  const handleRunAnalysis = async () => {
-    if (!audioState) return;
-    setIsAnalyzing(true);
-    setUploadError(null);
-
-    try {
-      const formData = new FormData();
-      formData.append("fileId", audioState.metadata.fileId);
-      if (rawFile) {
-        formData.append("file", rawFile);
-      }
+      // Step 3: Detect silences and select best takes via Gemini 2.5 Flash / Smart Heuristic
+      setProcessingStep("AI evaluating retakes, dropping fumbles & selecting single best takes...");
+      const analyzeFormData = new FormData();
+      analyzeFormData.append("fileId", fileId);
+      analyzeFormData.append("file", fileToUpload);
       if (apiKey) {
-        formData.append("apiKey", apiKey);
+        analyzeFormData.append("apiKey", apiKey);
       }
 
-      const res = await fetch("/api/analyze", {
+      const analyzeRes = await fetch("/api/analyze", {
         method: "POST",
-        body: formData,
+        body: analyzeFormData,
       });
+      const analyzeData = await safeFetchJson(analyzeRes, "Acoustic analysis failed.");
 
-      const data = await safeFetchJson(res, "Acoustic analysis failed.");
+      const allTakes: SpokenTakeChunk[] = analyzeData.takes || [];
+      const selectedTakes = allTakes.filter((t) => t.isSelected);
 
-      setSilenceResult(data.silenceResult);
-      setAnalysisResult(data.analysis);
-      setTakes(data.takes || []);
-    } catch (err: any) {
-      setUploadError(err?.message || "Failed to execute silence and retake analysis.");
-    } finally {
-      setIsAnalyzing(false);
-    }
-  };
-
-  const handleCompile = async () => {
-    if (!audioState || takes.length === 0) return;
-    setIsCompiling(true);
-    setUploadError(null);
-
-    try {
-      const formData = new FormData();
-      formData.append("fileId", audioState.metadata.fileId);
-      formData.append("targetGapMs", gapMs.toString());
-      formData.append("takes", JSON.stringify(takes));
-      if (rawFile) {
-        formData.append("file", rawFile);
+      if (selectedTakes.length === 0) {
+        throw new Error("No speech segments detected in the audio file.");
       }
 
-      const res = await fetch("/api/compile", {
+      // Step 4: Stitch master clean audio with equal-power crossfade
+      setProcessingStep(`Stitching seamless studio master with ${gapMs}ms pacing...`);
+      const compileFormData = new FormData();
+      compileFormData.append("fileId", fileId);
+      compileFormData.append("targetGapMs", gapMs.toString());
+      compileFormData.append("takes", JSON.stringify(selectedTakes));
+      compileFormData.append("file", fileToUpload);
+
+      const compileRes = await fetch("/api/compile", {
         method: "POST",
-        body: formData,
+        body: compileFormData,
+      });
+      const compileData = await safeFetchJson(compileRes, "Audio compilation failed.");
+
+      const result: CompilationOutput = compileData.result;
+      setCompilationResult({
+        ...result,
+        originalDurationSec: rawDuration,
+        timeSavedSec: Math.max(0, Math.round((rawDuration - result.finalDurationSec) * 100) / 100),
       });
 
-      const data = await safeFetchJson(res, "Failed to compile audio master.");
-
-      setCompilationResult(data.result);
+      setAnalysisSummary({
+        totalTakes: allTakes.length,
+        selectedCount: selectedTakes.length,
+        droppedCount: allTakes.length - selectedTakes.length,
+        engine: analyzeData.analysis?.engine || "smart-heuristic",
+        allTakes,
+      });
 
       setTimeout(() => {
         finalPlayerRef.current?.scrollIntoView({ behavior: "smooth" });
       }, 150);
     } catch (err: any) {
-      setUploadError(err?.message || "Failed to stitch audio takes.");
+      setUploadError(err?.message || "An unexpected error occurred during audio processing.");
     } finally {
-      setIsCompiling(false);
+      setIsProcessing(false);
+      setProcessingStep("");
     }
   };
 
   const handleReset = () => {
-    setAudioState(null);
-    setRawFile(null);
-    setSilenceResult(null);
-    setAnalysisResult(null);
-    setTakes([]);
     setCompilationResult(null);
+    setAnalysisSummary(null);
     setUploadError(null);
+    setShowCutDetails(false);
   };
-
-  const selectedTakes = takes.filter((t) => t.isSelected);
-  const selectedTakesDuration = selectedTakes.reduce((sum, t) => sum + t.durationSec, 0);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#030612] text-slate-100 relative overflow-hidden">
@@ -213,14 +193,14 @@ export default function HomePage() {
         hasApiKey={Boolean(apiKey)}
       />
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-16 relative z-10">
+      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-16 relative z-10">
         {/* Bolt-style Hero Heading */}
         <div className="text-center max-w-2xl mx-auto mb-10">
           <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-white leading-tight">
             What will you clean today?
           </h1>
           <p className="mt-3 text-sm sm:text-base text-slate-300 font-normal leading-relaxed">
-            Eliminate retakes, fumbles & dead air from your voiceover with AI.
+            Eliminate retakes, fumbles & dead air from your voiceover with AI in 1 click.
           </p>
         </div>
 
@@ -230,84 +210,134 @@ export default function HomePage() {
           </div>
         )}
 
-        {!audioState ? (
+        {/* 1. Main Ingestion / Preset Selection Screen */}
+        {!compilationResult && !isProcessing && (
           <AudioDropzone
             onFileSelected={handleFileSelected}
-            isUploading={isUploading}
+            isUploading={isProcessing}
             selectedPresetMs={gapMs}
             onSelectPreset={setGapMs}
           />
-        ) : (
-          <div className="space-y-6 animate-in fade-in duration-200">
-            <WaveformPlayer
-              audioUrl={audioState.audioUrl}
-              metadata={audioState.metadata}
-              onReset={handleReset}
-            />
+        )}
 
-            <SilenceMetricsCard
-              result={silenceResult}
-              isAnalyzing={isAnalyzing}
-              onRunAnalysis={handleRunAnalysis}
-            />
+        {/* 2. Sleek High-Tech Processing Loader */}
+        {isProcessing && (
+          <div className="max-w-2xl mx-auto p-8 sm:p-10 rounded-3xl bg-[#090e1c]/90 border border-blue-500/30 shadow-[0_0_80px_rgba(0,102,255,0.4)] backdrop-blur-2xl text-center space-y-6 animate-in fade-in zoom-in-95 duration-300">
+            <div className="relative w-16 h-16 mx-auto flex items-center justify-center">
+              <div className="absolute inset-0 rounded-full bg-blue-500/20 animate-ping opacity-60" />
+              <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-blue-600 to-sky-400 flex items-center justify-center shadow-lg shadow-blue-500/50">
+                <Sparkles className="w-8 h-8 text-white animate-pulse" />
+              </div>
+            </div>
 
-            {analysisResult && (
-              <div className="p-4 rounded-3xl bg-[#0b101e]/90 border border-white/[0.12] flex flex-wrap items-center justify-between gap-3 backdrop-blur-xl shadow-xl">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-300">AI Intelligence Core:</span>
-                  <span className="text-[11px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-bolt-600/20 text-bolt-300 border border-bolt-500/30">
-                    {analysisResult.engine === "gemini-2.5-flash"
-                      ? "Gemini 2.5 Flash Multimodal"
-                      : "Smart Local Heuristic Engine"}
-                  </span>
+            <div>
+              <h3 className="text-lg sm:text-xl font-bold text-white tracking-tight">
+                Auto-Editing Your Voiceover
+              </h3>
+              <p className="text-xs sm:text-sm text-blue-300/90 font-medium mt-2 animate-pulse">
+                {processingStep || "Analyzing speech & trimming dead air..."}
+              </p>
+            </div>
+
+            <div className="pt-2">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-[11px] text-slate-400">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-bolt-400" />
+                <span>Pruning fumbles • Selecting best takes • Crossfading</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 3. Direct Final Clean Master Output */}
+        {compilationResult && (
+          <div ref={finalPlayerRef} className="space-y-6 animate-in fade-in duration-300">
+            {/* Top Summary Banner */}
+            <div className="p-4 sm:p-5 rounded-3xl bg-[#0b101e]/90 border border-blue-500/30 shadow-[0_0_50px_rgba(0,102,255,0.25)] flex flex-wrap items-center justify-between gap-4 backdrop-blur-xl">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+                  <CheckCircle2 className="w-5 h-5" />
                 </div>
-
-                <div className="flex items-center gap-3 text-xs">
-                  <span className="flex items-center gap-1 text-emerald-400 font-medium">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>{takes.filter((t) => t.isSelected).length} Master Takes Selected</span>
-                  </span>
-                  <span>•</span>
-                  <span className="flex items-center gap-1 text-rose-400 font-medium">
-                    <XCircle className="w-3.5 h-3.5" />
-                    <span>{takes.filter((t) => !t.isSelected).length} Discarded Retakes</span>
-                  </span>
+                <div>
+                  <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                    <span>Voiceover Cleaned & Mastered</span>
+                    <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                      100% Ready
+                    </span>
+                  </h4>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    {analysisSummary?.droppedCount || 0} fumbles & dead-air intervals pruned • {compilationResult.selectedTakeCount} best takes stitched seamlessly
+                  </p>
                 </div>
               </div>
-            )}
 
-            {takes.length > 0 && (
-              <>
-                <TakesReviewGrid
-                  takes={takes}
-                  fileId={audioState.metadata.fileId}
-                  audioSourceUrl={audioState.audioUrl}
-                  onUpdateTakes={setTakes}
-                />
+              <button
+                type="button"
+                onClick={handleReset}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 hover:text-white transition-all border border-white/[0.08]"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Clean Another Voiceover</span>
+              </button>
+            </div>
 
-                <GapPacingControl
-                  gapMs={gapMs}
-                  onGapChange={setGapMs}
-                  selectedTakeCount={selectedTakes.length}
-                  selectedTakesDurationSec={selectedTakesDuration}
-                  rawDurationSec={audioState.metadata.durationSec}
-                  isCompiling={isCompiling}
-                  onCompile={handleCompile}
-                />
-              </>
-            )}
+            {/* Master Audio Player Component */}
+            <FinalMasterPlayer
+              cleanWavUrl={compilationResult.cleanWavUrl}
+              cleanMp3Url={compilationResult.cleanMp3Url}
+              finalDurationSec={compilationResult.finalDurationSec}
+              timeSavedSec={compilationResult.timeSavedSec}
+              originalDurationSec={compilationResult.originalDurationSec}
+              selectedTakeCount={compilationResult.selectedTakeCount}
+              gapMs={gapMs}
+            />
 
-            {compilationResult && (
-              <div ref={finalPlayerRef}>
-                <FinalMasterPlayer
-                  cleanWavUrl={compilationResult.cleanWavUrl}
-                  cleanMp3Url={compilationResult.cleanMp3Url}
-                  finalDurationSec={compilationResult.finalDurationSec}
-                  timeSavedSec={compilationResult.timeSavedSec}
-                  originalDurationSec={compilationResult.originalDurationSec}
-                  selectedTakeCount={compilationResult.selectedTakeCount}
-                  gapMs={gapMs}
-                />
+            {/* Optional Collapsed Cut Breakdown Accordion */}
+            {analysisSummary && (
+              <div className="rounded-2xl border border-white/[0.08] bg-[#090e1c]/60 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowCutDetails(!showCutDetails)}
+                  className="w-full px-5 py-3.5 flex items-center justify-between text-xs text-slate-300 hover:text-white hover:bg-white/[0.03] transition-colors"
+                >
+                  <span className="font-semibold flex items-center gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-bolt-400" />
+                    <span>Cut Details: {analysisSummary.selectedCount} takes kept, {analysisSummary.droppedCount} retakes eliminated</span>
+                  </span>
+                  <span className="flex items-center gap-1 text-[11px] text-slate-400">
+                    {showCutDetails ? "Hide" : "View"}
+                    {showCutDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                  </span>
+                </button>
+
+                {showCutDetails && (
+                  <div className="p-4 border-t border-white/[0.06] max-h-72 overflow-y-auto space-y-2">
+                    {analysisSummary.allTakes.map((take) => (
+                      <div
+                        key={take.chunkId}
+                        className={`p-3 rounded-xl border flex items-center justify-between text-xs ${
+                          take.isSelected
+                            ? "bg-emerald-500/[0.06] border-emerald-500/25 text-emerald-200"
+                            : "bg-rose-500/[0.06] border-rose-500/25 text-rose-300/80"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 truncate">
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              take.isSelected ? "bg-emerald-400" : "bg-rose-400"
+                            }`}
+                          />
+                          <span className="font-mono text-[11px] text-slate-400">
+                            {formatSecondsToTimestamp(take.startTimeSec)} - {formatSecondsToTimestamp(take.endTimeSec)}
+                          </span>
+                          <span className="truncate">{take.transcript || `Take #${take.takeIndex}`}</span>
+                        </div>
+                        <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full shrink-0 ml-2 bg-white/[0.05]">
+                          {take.isSelected ? "Kept Best Take" : take.rejectionReason || "Pruned"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
