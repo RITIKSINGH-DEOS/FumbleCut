@@ -7,6 +7,7 @@ import { extractAudioMetadata } from "@/services/audio/ffmpeg-metadata.service";
 import { AUDIO_CONSTRAINTS } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   try {

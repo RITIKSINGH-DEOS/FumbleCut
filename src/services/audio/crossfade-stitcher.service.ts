@@ -5,6 +5,7 @@ import path from "path";
 import os from "os";
 import { DSP_DEFAULTS } from "@/lib/constants";
 import { ensureUploadsDir } from "./file-storage.service";
+import { getFFmpegPath, getFFprobePath } from "./ffmpeg-binary";
 import type { SpokenTakeChunk } from "@/types/acoustic";
 
 const execAsync = promisify(exec);
@@ -48,6 +49,9 @@ export async function stitchSelectedTakes(
     const gapSec = Math.max(0.04, targetGapMs / 1000);
     const crossfadeDuration = DSP_DEFAULTS.CROSSFADE_MS / 1000; // 0.025s (25ms)
 
+    const ffmpegBin = getFFmpegPath();
+    const ffprobeBin = getFFprobePath();
+
     // Step 1: Extract each take chunk to a temporary normalized 48kHz WAV
     const slicedFilePaths: string[] = [];
 
@@ -56,7 +60,7 @@ export async function stitchSelectedTakes(
       const slicePath = path.join(tempJobDir, `slice-${i}.wav`);
 
       // Using -ss and -to with re-encoding to 48kHz 24-bit PCM for deterministic DSP
-      const sliceCmd = `ffmpeg -y -ss ${take.startTimeSec} -to ${take.endTimeSec} -i "${sourceFilePath}" -ar 48000 -ac 2 -c:a pcm_s24le "${slicePath}"`;
+      const sliceCmd = `"${ffmpegBin}" -y -ss ${take.startTimeSec} -to ${take.endTimeSec} -i "${sourceFilePath}" -ar 48000 -ac 2 -c:a pcm_s24le "${slicePath}"`;
       await execAsync(sliceCmd);
       slicedFilePaths.push(slicePath);
     }
@@ -92,17 +96,17 @@ export async function stitchSelectedTakes(
       }
 
       const inputArgs = slicedFilePaths.map((p) => `-i "${p}"`).join(" ");
-      const filterCmd = `ffmpeg -y ${inputArgs} -filter_complex "${filterComplex}" -map "${prevLabel}" -ar 48000 -ac 2 -c:a pcm_s24le "${finalWavPath}"`;
+      const filterCmd = `"${ffmpegBin}" -y ${inputArgs} -filter_complex "${filterComplex}" -map "${prevLabel}" -ar 48000 -ac 2 -c:a pcm_s24le "${finalWavPath}"`;
 
       await execAsync(filterCmd);
     }
 
     // Step 3: Encode high-quality 320 kbps MP3 distribution asset from the master WAV
-    const mp3Cmd = `ffmpeg -y -i "${finalWavPath}" -codec:a libmp3lame -b:a 320k "${finalMp3Path}"`;
+    const mp3Cmd = `"${ffmpegBin}" -y -i "${finalWavPath}" -codec:a libmp3lame -b:a 320k "${finalMp3Path}"`;
     await execAsync(mp3Cmd);
 
     // Step 4: Extract exact duration of the final compiled WAV
-    const probeCmd = `ffprobe -v quiet -print_format json -show_format "${finalWavPath}"`;
+    const probeCmd = `"${ffprobeBin}" -v quiet -print_format json -show_format "${finalWavPath}"`;
     const { stdout } = await execAsync(probeCmd);
     const probeData = JSON.parse(stdout);
     const finalDurationSec = parseFloat(probeData.format?.duration || "0") || 0;

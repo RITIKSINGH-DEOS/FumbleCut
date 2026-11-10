@@ -1,6 +1,7 @@
 import { execFile } from "child_process";
 import { promisify } from "util";
 import type { AudioMetadata } from "@/types/acoustic";
+import { getFFprobePath } from "./ffmpeg-binary";
 
 const execFileAsync = promisify(execFile);
 
@@ -41,7 +42,7 @@ export async function extractAudioMetadata(
       filePath,
     ];
 
-    const { stdout } = await execFileAsync("ffprobe", args);
+    const { stdout } = await execFileAsync(getFFprobePath(), args);
     const data: FFprobeOutput = JSON.parse(stdout);
 
     const audioStream = data.streams?.find((s) => s.codec_type === "audio");

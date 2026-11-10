@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { spawn } from "child_process";
 import fs from "fs";
 import { getFilePathByFileId } from "@/services/audio/file-storage.service";
+import { getFFmpegPath } from "@/services/audio/ffmpeg-binary";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 export async function GET(req: NextRequest) {
   try {
@@ -31,7 +33,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Spawn FFmpeg to extract slice without writing to disk
-    const ffmpeg = spawn("ffmpeg", [
+    const ffmpeg = spawn(getFFmpegPath(), [
       "-ss",
       start.toString(),
       "-to",

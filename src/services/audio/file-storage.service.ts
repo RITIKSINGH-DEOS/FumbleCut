@@ -1,8 +1,13 @@
 import fs from "fs/promises";
 import path from "path";
+import os from "os";
 import crypto from "crypto";
 
-const UPLOADS_DIR = path.join(process.cwd(), "uploads");
+// In Vercel serverless / AWS Lambda, process.cwd() is read-only (/var/task).
+// Only os.tmpdir() (/tmp) is writable.
+const UPLOADS_DIR = process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME
+  ? path.join(os.tmpdir(), "fumblecut_uploads")
+  : path.join(process.cwd(), "uploads");
 
 export async function ensureUploadsDir(): Promise<string> {
   try {
