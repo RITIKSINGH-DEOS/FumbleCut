@@ -8,7 +8,8 @@ import { WaveformPlayer } from "@/components/audio/waveform-player";
 import { SilenceMetricsCard } from "@/components/dashboard/silence-metrics-card";
 import type { AudioMetadata, SpokenTakeChunk } from "@/types/acoustic";
 import type { SilenceDetectionResult } from "@/services/audio/silence-detector.service";
-import { Sparkles, Zap, Shield, Sliders } from "lucide-react";
+import type { AnalysisOutput } from "@/services/ai/gemini-retake-analyzer.service";
+import { Sparkles, Zap, Shield, Sliders, CheckCircle2, XCircle } from "lucide-react";
 
 interface UploadedAudioState {
   metadata: AudioMetadata;
@@ -24,6 +25,7 @@ export default function HomePage() {
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [silenceResult, setSilenceResult] = useState<SilenceDetectionResult | null>(null);
+  const [analysisResult, setAnalysisResult] = useState<AnalysisOutput | null>(null);
   const [takes, setTakes] = useState<SpokenTakeChunk[]>([]);
 
   useEffect(() => {
@@ -44,6 +46,7 @@ export default function HomePage() {
     setIsUploading(true);
     setUploadError(null);
     setSilenceResult(null);
+    setAnalysisResult(null);
     setTakes([]);
 
     try {
@@ -91,9 +94,10 @@ export default function HomePage() {
       }
 
       setSilenceResult(data.silenceResult);
+      setAnalysisResult(data.analysis);
       setTakes(data.takes || []);
     } catch (err: any) {
-      setUploadError(err?.message || "Failed to execute silence detection.");
+      setUploadError(err?.message || "Failed to execute silence and retake analysis.");
     } finally {
       setIsAnalyzing(false);
     }
@@ -102,6 +106,7 @@ export default function HomePage() {
   const handleReset = () => {
     setAudioState(null);
     setSilenceResult(null);
+    setAnalysisResult(null);
     setTakes([]);
     setUploadError(null);
   };
@@ -186,17 +191,33 @@ export default function HomePage() {
               onRunAnalysis={handleRunAnalysis}
             />
 
-            {silenceResult && (
+            {analysisResult && (
               <div className="p-5 rounded-2xl bg-studio-900/40 border border-studio-800 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div>
-                  <h4 className="text-sm font-semibold text-white">Speech Segments Extracted</h4>
-                  <p className="text-xs text-studio-400 mt-0.5">
-                    {silenceResult.speechSegments.length} discrete spoken segments isolated with pre/post pad protection. Ready for Gemini AI retake grouping.
-                  </p>
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-sm font-semibold text-white">AI Retake Brain Active</h4>
+                    <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-studio-800 text-emerald-400 border border-studio-700">
+                      {analysisResult.engine === "gemini-2.5-flash"
+                        ? "Gemini 2.5 Flash Multimodal"
+                        : "Smart Local Heuristic"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs text-studio-400 mt-1">
+                    <span className="flex items-center gap-1 text-emerald-400">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>{analysisResult.selectedTakeCount} Winning Takes Kept</span>
+                    </span>
+                    <span>•</span>
+                    <span className="flex items-center gap-1 text-rose-400">
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>{analysisResult.rejectedTakeCount} Fumbles Discarded</span>
+                    </span>
+                  </div>
                 </div>
+
                 <div className="flex items-center gap-2 text-xs text-emerald-400 font-medium px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Phase 3 VAD Complete</span>
+                  <span>Ready for Phase 5 Review Grid</span>
                 </div>
               </div>
             )}

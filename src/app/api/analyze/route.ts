@@ -3,14 +3,14 @@ import fs from "fs";
 import { getFilePathByFileId } from "@/services/audio/file-storage.service";
 import { extractAudioMetadata } from "@/services/audio/ffmpeg-metadata.service";
 import { analyzeAudioSilences } from "@/services/audio/silence-detector.service";
-import type { SpokenTakeChunk } from "@/types/acoustic";
+import { processSpeechTakes } from "@/services/ai/gemini-retake-analyzer.service";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { fileId } = body;
+    const { fileId, apiKey } = body;
 
     if (!fileId) {
       return NextResponse.json(
@@ -35,31 +35,22 @@ export async function POST(req: NextRequest) {
       stat.size
     );
 
+    // Step 1: Detect silences and extract spoken intervals with pre/post pad
     const silenceResult = await analyzeAudioSilences(filePath, metadata.durationSec);
 
-    // Initial baseline take chunks derived from detected non-silent speech zones
-    const initialChunks: SpokenTakeChunk[] = silenceResult.speechSegments.map(
-      (seg, idx) => ({
-        chunkId: `${fileId}-seg-${idx + 1}`,
-        groupId: `group-${idx + 1}`,
-        takeIndex: 1,
-        totalTakesInGroup: 1,
-        startTimeSec: seg.startTimeSec,
-        endTimeSec: seg.endTimeSec,
-        durationSec: seg.durationSec,
-        transcript: `Speech Segment ${seg.segmentIndex}`,
-        confidenceScore: 0.95,
-        cadenceEnergyScore: 0.88,
-        rejectionReason: null,
-        isSelected: true,
-      })
+    // Step 2: AI Retake & Fumble Analysis (Gemini 2.5 Flash with Local Fallback)
+    const analysis = await processSpeechTakes(
+      filePath,
+      silenceResult.speechSegments,
+      apiKey
     );
 
     return NextResponse.json({
       success: true,
       metadata,
       silenceResult,
-      takes: initialChunks,
+      analysis,
+      takes: analysis.takes,
     });
   } catch (error: any) {
     return NextResponse.json(
