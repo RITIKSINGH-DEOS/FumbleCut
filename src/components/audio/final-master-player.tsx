@@ -10,10 +10,6 @@ import {
   VolumeX,
   Download,
   Sparkles,
-  CheckCircle2,
-  Clock,
-  Scissors,
-  Share2,
 } from "lucide-react";
 import { formatSecondsToTimestamp } from "@/lib/utils";
 
@@ -51,8 +47,8 @@ export function FinalMasterPlayer({
     const ws = WaveSurfer.create({
       container: containerRef.current,
       waveColor: "#1e293b",
-      progressColor: "#10b981",
-      cursorColor: "#34d399",
+      progressColor: "#38bdf8",
+      cursorColor: "#60a5fa",
       cursorWidth: 2,
       barWidth: 3,
       barGap: 2,
@@ -128,11 +124,11 @@ export function FinalMasterPlayer({
       : 0;
 
   return (
-    <div className="p-6 sm:p-8 rounded-3xl bg-studio-900/90 border-2 border-emerald-500/40 shadow-2xl space-y-6 animate-in fade-in duration-300">
+    <div className="p-6 sm:p-8 rounded-3xl bg-[#0b101e]/95 border-2 border-bolt-500/40 shadow-2xl space-y-6 animate-in fade-in duration-300 backdrop-blur-xl">
       {/* Header Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-studio-800">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-white/[0.08]">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shadow-inner">
+          <div className="w-10 h-10 rounded-2xl bg-bolt-600/20 border border-bolt-500/30 flex items-center justify-center text-bolt-400 shadow-inner">
             <Sparkles className="w-5 h-5" />
           </div>
           <div>
@@ -140,18 +136,18 @@ export function FinalMasterPlayer({
               <h3 className="text-base sm:text-lg font-bold text-white tracking-tight">
                 Master Clean Voiceover
               </h3>
-              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-bolt-500/20 text-bolt-300 border border-bolt-500/30">
                 Production Ready
               </span>
             </div>
-            <p className="text-xs text-studio-400 mt-0.5">
+            <p className="text-xs text-slate-400 mt-0.5">
               Fumbles purged • {gapMs}ms natural cadence • 25ms equal-power crossfade
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs text-emerald-400 font-mono px-3 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+          <span className="text-xs text-bolt-400 font-mono px-3 py-1 rounded-full bg-bolt-500/10 border border-bolt-500/20">
             {selectedTakeCount} Takes Stitched
           </span>
         </div>
@@ -159,30 +155,30 @@ export function FinalMasterPlayer({
 
       {/* Metrics Row */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-left">
-        <div className="p-3.5 rounded-2xl bg-studio-950 border border-studio-800">
-          <span className="text-[11px] text-studio-400">Original Raw Audio</span>
-          <div className="text-sm sm:text-base font-bold text-studio-300 font-mono mt-0.5">
+        <div className="p-3.5 rounded-2xl bg-[#060913] border border-white/[0.06]">
+          <span className="text-[11px] text-slate-400">Original Raw Audio</span>
+          <div className="text-sm sm:text-base font-bold text-slate-300 font-mono mt-0.5">
             {formatSecondsToTimestamp(originalDurationSec)}
           </div>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-studio-950 border border-studio-800">
-          <span className="text-[11px] text-studio-400">Final Clean Master</span>
-          <div className="text-sm sm:text-base font-bold text-emerald-400 font-mono mt-0.5">
+        <div className="p-3.5 rounded-2xl bg-[#060913] border border-white/[0.06]">
+          <span className="text-[11px] text-slate-400">Final Clean Master</span>
+          <div className="text-sm sm:text-base font-bold text-bolt-400 font-mono mt-0.5">
             {formatSecondsToTimestamp(finalDurationSec)}
           </div>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-studio-950 border border-studio-800">
-          <span className="text-[11px] text-studio-400">Dead Air & Fumbles Cut</span>
+        <div className="p-3.5 rounded-2xl bg-[#060913] border border-white/[0.06]">
+          <span className="text-[11px] text-slate-400">Dead Air & Fumbles Cut</span>
           <div className="text-sm sm:text-base font-bold text-amber-400 font-mono mt-0.5">
             {timeSavedSec.toFixed(1)}s{" "}
-            <span className="text-xs font-normal text-studio-400">({percentSaved}%)</span>
+            <span className="text-xs font-normal text-slate-400">({percentSaved}%)</span>
           </div>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-studio-950 border border-studio-800">
-          <span className="text-[11px] text-studio-400">Click & Pop Filter</span>
+        <div className="p-3.5 rounded-2xl bg-[#060913] border border-white/[0.06]">
+          <span className="text-[11px] text-slate-400">Click & Pop Filter</span>
           <div className="text-sm sm:text-base font-bold text-sky-400 font-mono mt-0.5">
             0.0 dB Transient
           </div>
@@ -190,7 +186,7 @@ export function FinalMasterPlayer({
       </div>
 
       {/* Waveform Canvas */}
-      <div className="p-4 rounded-2xl bg-studio-950 border border-studio-800">
+      <div className="p-4 rounded-2xl bg-[#060913] border border-white/[0.06]">
         <div
           ref={containerRef}
           className={`w-full transition-opacity duration-200 ${
@@ -206,7 +202,7 @@ export function FinalMasterPlayer({
             type="button"
             onClick={togglePlay}
             disabled={!isReady}
-            className="w-12 h-12 rounded-2xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-40 text-slate-950 flex items-center justify-center transition shadow-lg shadow-emerald-500/20"
+            className="w-12 h-12 rounded-2xl bg-bolt-600 hover:bg-bolt-500 disabled:opacity-40 text-white flex items-center justify-center transition shadow-lg shadow-bolt-600/35"
           >
             {isPlaying ? (
               <Pause className="w-5 h-5 fill-current" />
@@ -219,7 +215,7 @@ export function FinalMasterPlayer({
             type="button"
             onClick={() => handleSkip(-5)}
             disabled={!isReady}
-            className="px-2.5 py-1.5 rounded-xl bg-studio-800 hover:bg-studio-700 text-studio-300 text-xs font-mono border border-studio-700 transition"
+            className="px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 text-xs font-mono border border-white/[0.08] transition"
             title="Rewind 5s"
           >
             -5s
@@ -229,7 +225,7 @@ export function FinalMasterPlayer({
             type="button"
             onClick={() => handleSkip(5)}
             disabled={!isReady}
-            className="px-2.5 py-1.5 rounded-xl bg-studio-800 hover:bg-studio-700 text-studio-300 text-xs font-mono border border-studio-700 transition"
+            className="px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 text-xs font-mono border border-white/[0.08] transition"
             title="Forward 5s"
           >
             +5s
@@ -239,7 +235,7 @@ export function FinalMasterPlayer({
             type="button"
             onClick={handleRestart}
             disabled={!isReady}
-            className="w-9 h-9 rounded-xl bg-studio-800 hover:bg-studio-700 disabled:opacity-40 text-studio-300 flex items-center justify-center transition border border-studio-700"
+            className="w-9 h-9 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-40 text-slate-300 flex items-center justify-center transition border border-white/[0.08]"
             title="Restart from beginning"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -252,7 +248,7 @@ export function FinalMasterPlayer({
             <button
               type="button"
               onClick={toggleMute}
-              className="text-studio-400 hover:text-white transition"
+              className="text-slate-400 hover:text-white transition"
             >
               {isMuted ? (
                 <VolumeX className="w-4 h-4 text-rose-400" />
@@ -267,19 +263,19 @@ export function FinalMasterPlayer({
               step="0.05"
               value={isMuted ? 0 : volume}
               onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
-              className="w-16 accent-emerald-500 h-1.5 bg-studio-800 rounded cursor-pointer"
+              className="w-16 accent-bolt-500 h-1.5 bg-slate-800 rounded cursor-pointer"
             />
           </div>
 
           <div className="text-right">
             <div className="font-mono text-sm sm:text-base font-bold text-white">
               {formatSecondsToTimestamp(currentTime)}{" "}
-              <span className="text-studio-500 font-normal">/</span>{" "}
-              <span className="text-emerald-400">
+              <span className="text-slate-500 font-normal">/</span>{" "}
+              <span className="text-bolt-400">
                 {formatSecondsToTimestamp(finalDurationSec)}
               </span>
             </div>
-            <span className="text-[10px] text-studio-500 uppercase font-semibold tracking-wider">
+            <span className="text-[10px] text-slate-500 uppercase font-semibold tracking-wider">
               Master Clean Track
             </span>
           </div>
@@ -287,11 +283,11 @@ export function FinalMasterPlayer({
       </div>
 
       {/* Dual Download Action Buttons */}
-      <div className="pt-4 border-t border-studio-800 flex flex-col sm:flex-row items-center gap-3">
+      <div className="pt-4 border-t border-white/[0.08] flex flex-col sm:flex-row items-center gap-3">
         <a
           href={cleanWavUrl}
           download="clean-voiceover-master.wav"
-          className="w-full sm:flex-1 flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs sm:text-sm font-bold transition shadow-lg shadow-emerald-500/25"
+          className="w-full sm:flex-1 flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-bolt-600 hover:bg-bolt-500 text-white text-xs sm:text-sm font-bold transition shadow-lg shadow-bolt-600/35"
         >
           <Download className="w-4 h-4" />
           <span>Download Studio WAV (Lossless 48kHz / 24-bit)</span>
@@ -300,7 +296,7 @@ export function FinalMasterPlayer({
         <a
           href={cleanMp3Url}
           download="clean-voiceover-master.mp3"
-          className="w-full sm:flex-1 flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-studio-800 hover:bg-studio-700 text-white text-xs sm:text-sm font-semibold border border-studio-700 transition"
+          className="w-full sm:flex-1 flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] text-white text-xs sm:text-sm font-semibold border border-white/[0.08] transition"
         >
           <Download className="w-4 h-4" />
           <span>Download MP3 (320 kbps High Bitrate)</span>

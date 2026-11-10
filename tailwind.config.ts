@@ -10,31 +10,35 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        studio: {
+        bolt: {
+          50: "#eff6ff",
+          100: "#dbeafe",
+          200: "#bfdbfe",
+          300: "#93c5fd",
+          400: "#60a5fa",
+          500: "#3b82f6",
+          600: "#2563eb",
+          700: "#1d4ed8",
+          800: "#1e40af",
+          900: "#1e3a8a",
+          accent: "#0070f3",
+        },
+        surface: {
           50: "#f8fafc",
           100: "#f1f5f9",
           200: "#e2e8f0",
-          300: "#cbd5e1",
-          400: "#94a3b8",
-          500: "#64748b",
-          600: "#475569",
-          700: "#334155",
-          800: "#1e293b",
-          900: "#0f172a",
-          950: "#090d16",
-        },
-        take: {
-          green: "#10b981",
-          greenHover: "#059669",
-          greenDim: "rgba(16, 185, 129, 0.12)",
-          red: "#f43f5e",
-          redHover: "#e11d48",
-          redDim: "rgba(244, 63, 94, 0.12)",
+          800: "#131b2e",
+          900: "#0b101e",
+          950: "#040711",
         },
       },
       fontFamily: {
-        sans: ["var(--font-inter)", "system-ui", "sans-serif"],
+        sans: ["var(--font-inter)", "-apple-system", "BlinkMacSystemFont", "system-ui", "sans-serif"],
         mono: ["var(--font-mono)", "monospace"],
+      },
+      backgroundImage: {
+        "bolt-mesh": "radial-gradient(ellipse 90% 70% at 50% -20%, rgba(37, 99, 235, 0.45), rgba(14, 165, 233, 0.2), transparent 75%)",
+        "bolt-glow": "radial-gradient(circle 500px at 50% 20%, rgba(59, 130, 246, 0.3), transparent 70%)",
       },
     },
   },

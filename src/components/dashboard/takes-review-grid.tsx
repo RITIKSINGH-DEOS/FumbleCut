@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { TakeCard } from "./take-card";
 import type { SpokenTakeChunk, RejectionReason } from "@/types/acoustic";
-import { Layers, CheckCircle2, RotateCcw, Filter } from "lucide-react";
+import { Layers } from "lucide-react";
 
 interface TakesReviewGridProps {
   takes: SpokenTakeChunk[];
@@ -117,34 +117,34 @@ export function TakesReviewGrid({
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
-      <div className="flex flex-wrap items-center justify-between gap-4 p-5 rounded-3xl bg-studio-900/60 border border-studio-800">
+      <div className="flex flex-wrap items-center justify-between gap-4 p-5 rounded-3xl bg-[#0b101e]/90 border border-white/[0.12] shadow-2xl backdrop-blur-xl">
         <div>
           <div className="flex items-center gap-2">
-            <Layers className="w-4 h-4 text-emerald-400" />
+            <Layers className="w-4 h-4 text-bolt-400" />
             <h3 className="text-base font-semibold text-white">Review & Manual Swap Dashboard</h3>
           </div>
-          <p className="text-xs text-studio-400 mt-1">
+          <p className="text-xs text-slate-400 mt-1">
             Audition individual takes. If the AI elected the wrong take, click 🔄 <strong>&ldquo;Use this Take Instead&rdquo;</strong> to swap instantly.
           </p>
         </div>
 
         <div className="flex items-center gap-2 text-xs">
-          <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
+          <span className="px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 font-semibold">
             🟢 {selectedCount} Included
           </span>
-          <span className="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/20 font-medium">
+          <span className="px-3 py-1 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/25 font-semibold">
             🔴 {discardedCount} Discarded
           </span>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-studio-900 border border-studio-800 text-xs">
+        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-[#0b101e]/80 border border-white/[0.08] text-xs">
           <button
             type="button"
             onClick={() => setFilterMode("all")}
-            className={`px-3 py-1 rounded-lg font-medium transition ${
-              filterMode === "all" ? "bg-studio-800 text-white" : "text-studio-400 hover:text-white"
+            className={`px-3.5 py-1.5 rounded-xl font-semibold transition ${
+              filterMode === "all" ? "bg-bolt-600 text-white shadow-sm shadow-bolt-600/30" : "text-slate-400 hover:text-white"
             }`}
           >
             All Takes ({takes.length})
@@ -152,8 +152,8 @@ export function TakesReviewGrid({
           <button
             type="button"
             onClick={() => setFilterMode("retakes_only")}
-            className={`px-3 py-1 rounded-lg font-medium transition ${
-              filterMode === "retakes_only" ? "bg-studio-800 text-white" : "text-studio-400 hover:text-white"
+            className={`px-3.5 py-1.5 rounded-xl font-semibold transition ${
+              filterMode === "retakes_only" ? "bg-bolt-600 text-white shadow-sm shadow-bolt-600/30" : "text-slate-400 hover:text-white"
             }`}
           >
             Has Retakes ({Array.from(groupMap.values()).filter((g) => g.length > 1).length})
@@ -161,8 +161,8 @@ export function TakesReviewGrid({
           <button
             type="button"
             onClick={() => setFilterMode("selected_only")}
-            className={`px-3 py-1 rounded-lg font-medium transition ${
-              filterMode === "selected_only" ? "bg-studio-800 text-white" : "text-studio-400 hover:text-white"
+            className={`px-3.5 py-1.5 rounded-xl font-semibold transition ${
+              filterMode === "selected_only" ? "bg-bolt-600 text-white shadow-sm shadow-bolt-600/30" : "text-slate-400 hover:text-white"
             }`}
           >
             Selected Only
@@ -177,19 +177,19 @@ export function TakesReviewGrid({
           return (
             <div
               key={groupId}
-              className={`p-4 rounded-3xl border transition-colors ${
+              className={`p-4 rounded-3xl border transition-colors backdrop-blur-xl ${
                 hasMultiple
-                  ? "bg-studio-900/40 border-studio-800/90"
-                  : "bg-studio-900/20 border-studio-800/50"
+                  ? "bg-[#0c1222]/80 border-white/[0.12]"
+                  : "bg-[#090d19]/60 border-white/[0.06]"
               }`}
             >
               <div className="flex items-center justify-between mb-3 px-1">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-studio-300">
+                  <span className="text-xs font-semibold text-slate-200">
                     Line {groupIdx + 1}
                   </span>
                   {hasMultiple && (
-                    <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                    <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
                       {groupTakes.length} Retakes Attempted
                     </span>
                   )}

@@ -28,9 +28,9 @@ export function WaveformPlayer({
 
     const ws = WaveSurfer.create({
       container: containerRef.current,
-      waveColor: "#334155",
-      progressColor: "#10b981",
-      cursorColor: "#34d399",
+      waveColor: "#1e293b",
+      progressColor: "#38bdf8",
+      cursorColor: "#60a5fa",
       cursorWidth: 2,
       barWidth: 3,
       barGap: 2,
@@ -73,17 +73,17 @@ export function WaveformPlayer({
   };
 
   return (
-    <div className="w-full bg-studio-900/60 border border-studio-800 rounded-3xl p-6 sm:p-7 shadow-xl">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-studio-800">
+    <div className="w-full bg-[#0b101e]/90 border border-white/[0.12] rounded-3xl p-6 sm:p-7 shadow-2xl backdrop-blur-xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-white/[0.08]">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-studio-800 border border-studio-700 flex items-center justify-center text-emerald-400">
+          <div className="w-9 h-9 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-bolt-400">
             <FileAudio className="w-4 h-4" />
           </div>
           <div>
             <h4 className="text-sm font-semibold text-white tracking-tight truncate max-w-[260px] sm:max-w-md">
               {metadata.originalFileName}
             </h4>
-            <div className="flex items-center gap-2 text-[11px] text-studio-400 mt-0.5">
+            <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
               <span>{formatBytes(metadata.fileSizeBytes)}</span>
               <span>•</span>
               <span>{metadata.sampleRate} Hz</span>
@@ -97,7 +97,7 @@ export function WaveformPlayer({
 
         <button
           onClick={onReset}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-studio-400 hover:text-rose-400 hover:bg-rose-500/10 border border-studio-800 hover:border-rose-500/20 transition"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 border border-white/[0.08] hover:border-rose-500/20 transition"
         >
           <Trash2 className="w-3.5 h-3.5" />
           <span>Upload Another</span>
@@ -113,12 +113,12 @@ export function WaveformPlayer({
         />
       </div>
 
-      <div className="flex items-center justify-between pt-4 border-t border-studio-800">
+      <div className="flex items-center justify-between pt-4 border-t border-white/[0.08]">
         <div className="flex items-center gap-2">
           <button
             onClick={togglePlay}
             disabled={!isReady}
-            className="w-10 h-10 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-40 text-slate-950 flex items-center justify-center transition shadow-lg shadow-emerald-500/20"
+            className="w-10 h-10 rounded-xl bg-bolt-600 hover:bg-bolt-500 disabled:opacity-40 text-white flex items-center justify-center transition shadow-lg shadow-bolt-600/30"
           >
             {isPlaying ? (
               <Pause className="w-4 h-4 fill-current" />
@@ -130,7 +130,7 @@ export function WaveformPlayer({
           <button
             onClick={handleRestart}
             disabled={!isReady}
-            className="w-9 h-9 rounded-xl bg-studio-800 hover:bg-studio-700 disabled:opacity-40 text-studio-300 flex items-center justify-center transition border border-studio-700"
+            className="w-9 h-9 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-40 text-slate-300 flex items-center justify-center transition border border-white/[0.08]"
             title="Restart from beginning"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -140,12 +140,12 @@ export function WaveformPlayer({
         <div className="text-right">
           <div className="font-mono text-sm font-semibold text-white">
             {formatSecondsToTimestamp(currentTime)}{" "}
-            <span className="text-studio-500 font-normal">/</span>{" "}
-            <span className="text-studio-300">
+            <span className="text-slate-500 font-normal">/</span>{" "}
+            <span className="text-slate-300">
               {formatSecondsToTimestamp(metadata.durationSec)}
             </span>
           </div>
-          <span className="text-[10px] text-studio-500 uppercase tracking-wider font-semibold">
+          <span className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">
             Raw Recording
           </span>
         </div>

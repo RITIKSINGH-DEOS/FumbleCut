@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Play, Pause, RefreshCw, CheckCircle2, XCircle, AlertTriangle } from "lucide-react";
+import { Play, Pause, RefreshCw, CheckCircle2, XCircle } from "lucide-react";
 import type { SpokenTakeChunk } from "@/types/acoustic";
 import { formatSecondsToTimestamp } from "@/lib/utils";
 
@@ -40,13 +40,13 @@ export function TakeCard({
 
   return (
     <div
-      className={`rounded-2xl border p-4 sm:p-4.5 transition-all duration-200 relative ${
+      className={`rounded-2xl border p-4 sm:p-4.5 transition-all duration-200 relative backdrop-blur-xl ${
         isSelected
-          ? "border-emerald-500/40 bg-emerald-500/[0.04] shadow-sm shadow-emerald-500/5"
-          : "border-rose-500/30 bg-rose-500/[0.03] opacity-85 hover:opacity-100"
+          ? "border-emerald-500/40 bg-[#06141b]/70 shadow-sm shadow-emerald-500/5"
+          : "border-rose-500/25 bg-[#170a12]/60 opacity-85 hover:opacity-100"
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-studio-800/80">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-white/[0.06]">
         <div className="flex items-center gap-2">
           {isSelected ? (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[11px] font-semibold">
@@ -60,16 +60,16 @@ export function TakeCard({
             </span>
           )}
 
-          <span className="text-[11px] text-studio-400 font-mono">
+          <span className="text-[11px] text-slate-400 font-mono">
             {formatSecondsToTimestamp(take.startTimeSec)} → {formatSecondsToTimestamp(take.endTimeSec)}
           </span>
-          <span className="text-[11px] text-studio-500">
+          <span className="text-[11px] text-slate-500">
             ({take.durationSec.toFixed(1)}s)
           </span>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-[10px] px-2 py-0.5 rounded bg-studio-800 text-studio-400 font-mono">
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/[0.08] text-slate-300 font-mono">
             Energy: {Math.round(take.cadenceEnergyScore * 100)}%
           </span>
         </div>
@@ -78,21 +78,21 @@ export function TakeCard({
       <div className="py-3">
         <p
           className={`text-sm leading-relaxed ${
-            isSelected ? "text-slate-100 font-medium" : "text-studio-400 italic line-through decoration-rose-500/40"
+            isSelected ? "text-slate-100 font-medium" : "text-slate-400 italic line-through decoration-rose-500/40"
           }`}
         >
           &ldquo;{take.transcript}&rdquo;
         </p>
       </div>
 
-      <div className="flex items-center justify-between pt-2 border-t border-studio-800/60">
+      <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
         <button
           type="button"
           onClick={() => onTogglePlay(take.chunkId, take.startTimeSec, take.endTimeSec)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
             isPlaying
-              ? "bg-emerald-500 text-slate-950 border-emerald-400 shadow-md shadow-emerald-500/20"
-              : "bg-studio-800 hover:bg-studio-700 text-studio-200 border-studio-700"
+              ? "bg-bolt-600 text-white border-bolt-400 shadow-md shadow-bolt-600/30"
+              : "bg-white/[0.05] hover:bg-white/[0.1] text-slate-200 border-white/[0.08]"
           }`}
         >
           {isPlaying ? (
@@ -113,7 +113,7 @@ export function TakeCard({
             <button
               type="button"
               onClick={() => onSwapTake(take.groupId, take.chunkId)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-studio-800 hover:bg-studio-700 text-emerald-400 hover:text-emerald-300 text-xs font-semibold border border-studio-700 transition"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-bolt-600 hover:bg-bolt-500 text-white text-xs font-semibold shadow-sm transition"
               title="Elect this take and discard the alternative"
             >
               <RefreshCw className="w-3.5 h-3.5" />
@@ -125,7 +125,7 @@ export function TakeCard({
               onClick={() => onToggleSelection(take.chunkId)}
               className={`text-xs px-2.5 py-1.5 rounded-xl font-medium border transition ${
                 isSelected
-                  ? "text-studio-400 hover:text-rose-400 hover:bg-rose-500/10 border-studio-800 hover:border-rose-500/20"
+                  ? "text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 border-white/[0.08] hover:border-rose-500/20"
                   : "text-emerald-400 hover:bg-emerald-500/10 border-emerald-500/30"
               }`}
             >

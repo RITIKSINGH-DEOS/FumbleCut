@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Mic2, Settings2, Sparkles, Volume2 } from "lucide-react";
+import { Zap, Settings2, Volume2, ShieldCheck, ChevronDown } from "lucide-react";
 
 interface HeaderProps {
   onOpenSettings: () => void;
@@ -10,42 +10,50 @@ interface HeaderProps {
 
 export function Header({ onOpenSettings, hasApiKey }: HeaderProps) {
   return (
-    <header className="border-b border-studio-800 bg-studio-950/80 backdrop-blur sticky top-0 z-40">
+    <header className="border-b border-white/[0.08] bg-[#040711]/60 backdrop-blur-xl sticky top-0 z-40">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+        {/* Bolt-style Logo */}
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-studio-900 border border-studio-700 flex items-center justify-center text-emerald-400 shadow-inner">
-            <Mic2 className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="font-semibold text-lg text-white tracking-tight">FumbleCut</h1>
-              <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-studio-800 text-studio-400 border border-studio-700">
-                DSP Studio
-              </span>
-            </div>
-            <p className="text-xs text-studio-400">Autonomous Voiceover Auto-Editor</p>
+          <div className="flex items-center gap-1.5 font-bold text-xl tracking-tight text-white cursor-pointer select-none">
+            <span className="italic font-extrabold text-white">fumble</span>
+            <span className="text-bolt-400 font-medium">.cut</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-bolt-500 animate-pulse ml-0.5" />
           </div>
         </div>
 
+        {/* Bolt-style Navigation Links */}
+        <nav className="hidden md:flex items-center gap-6 text-xs text-slate-300 font-medium">
+          <span className="hover:text-white cursor-pointer transition flex items-center gap-1">
+            Engine <ChevronDown className="w-3 h-3 text-slate-500" />
+          </span>
+          <span className="hover:text-white cursor-pointer transition flex items-center gap-1">
+            Presets <ChevronDown className="w-3 h-3 text-slate-500" />
+          </span>
+          <span className="hover:text-white cursor-pointer transition">
+            Acoustic DSP
+          </span>
+          <span className="hover:text-white cursor-pointer transition">
+            Gemini 2.5
+          </span>
+        </nav>
+
+        {/* Bolt-style Right Actions */}
         <div className="flex items-center gap-3">
-          <div className="hidden sm:flex items-center gap-2 text-xs text-studio-400 px-3 py-1.5 rounded-lg bg-studio-900 border border-studio-800">
-            <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
-            <span>FFmpeg 9.0 Active</span>
+          <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-300 px-3 py-1.5 rounded-full bg-white/[0.05] border border-white/[0.08]">
+            <Volume2 className="w-3.5 h-3.5 text-bolt-400" />
+            <span>FFmpeg 9.0</span>
           </div>
 
           <button
             onClick={onOpenSettings}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium transition ${
+            className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold transition shadow-sm ${
               hasApiKey
-                ? "bg-studio-900 border-studio-700 text-studio-200 hover:border-studio-600"
-                : "bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/20"
+                ? "bg-bolt-600 hover:bg-bolt-500 text-white shadow-bolt-500/25 shadow-md"
+                : "bg-bolt-600 hover:bg-bolt-500 text-white shadow-bolt-500/30 shadow-lg animate-pulse"
             }`}
           >
-            <Settings2 className="w-3.5 h-3.5" />
-            <span>Settings</span>
-            {!hasApiKey && (
-              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-            )}
+            <Zap className="w-3.5 h-3.5 fill-current" />
+            <span>{hasApiKey ? "Settings" : "Get Started"}</span>
           </button>
         </div>
       </div>
