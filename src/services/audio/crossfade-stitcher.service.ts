@@ -54,7 +54,44 @@ async function stitchWavPureJS(
       44 + Math.floor(take.endTimeSec * sampleRate) * bytesPerSample
     );
     if (endByte > startByte) {
-      takeBuffers.push(sourceBuffer.subarray(startByte, endByte));
+      // Create writable copy of take PCM slice
+      const rawChunk = Buffer.from(sourceBuffer.subarray(startByte, endByte));
+
+      // 1. Anti-Click Attack Fade-In (15ms)
+      const fadeInSamples = Math.min(
+        Math.floor(0.015 * sampleRate),
+        Math.floor(rawChunk.length / (bytesPerSample * 4))
+      );
+      for (let s = 0; s < fadeInSamples; s++) {
+        const factor = s / Math.max(1, fadeInSamples);
+        const sampleOffset = s * bytesPerSample;
+        for (let ch = 0; ch < channels; ch++) {
+          const bytePos = sampleOffset + ch * 2;
+          const val = rawChunk.readInt16LE(bytePos);
+          rawChunk.writeInt16LE(Math.round(val * factor), bytePos);
+        }
+      }
+
+      // 2. De-Smack / Tongue Click Release Fade-Out (35ms)
+      // Smoothly decays tail to zero amplitude, eradicating any mouth click or lip smack
+      const totalSamples = Math.floor(rawChunk.length / bytesPerSample);
+      const fadeOutSamples = Math.min(
+        Math.floor(0.035 * sampleRate),
+        Math.floor(totalSamples / 4)
+      );
+      const fadeStartSample = totalSamples - fadeOutSamples;
+
+      for (let s = 0; s < fadeOutSamples; s++) {
+        const factor = (fadeOutSamples - s) / Math.max(1, fadeOutSamples);
+        const sampleOffset = (fadeStartSample + s) * bytesPerSample;
+        for (let ch = 0; ch < channels; ch++) {
+          const bytePos = sampleOffset + ch * 2;
+          const val = rawChunk.readInt16LE(bytePos);
+          rawChunk.writeInt16LE(Math.round(val * factor), bytePos);
+        }
+      }
+
+      takeBuffers.push(rawChunk);
     }
   }
 
@@ -143,8 +180,13 @@ export async function stitchSelectedTakes(
       const take = sortedTakes[i];
       const slicePath = path.join(tempJobDir, `slice-${i}.wav`);
 
-      // Using -ss and -to with re-encoding to 48kHz 24-bit PCM for deterministic DSP
-      const sliceCmd = `"${ffmpegBin}" -y -ss ${take.startTimeSec} -to ${take.endTimeSec} -i "${sourceFilePath}" -ar 48000 -ac 2 -c:a pcm_s24le "${slicePath}"`;
+      const takeDur = Math.max(0.1, take.endTimeSec - take.startTimeSec);
+      const fadeOutStart = Math.max(0.01, takeDur - 0.035);
+      // Combine FFmpeg adeclick (removes saliva pops & tongue smacks) with attack/release envelopes
+      const afadeFilter = `adeclick=w=55:o=75:a=2:t=2,afade=t=in:ss=0:d=0.015,afade=t=out:st=${fadeOutStart.toFixed(3)}:d=0.035`;
+
+      // Using -ss and -to with de-smack acoustic filter and re-encoding to 48kHz 24-bit PCM
+      const sliceCmd = `"${ffmpegBin}" -y -ss ${take.startTimeSec} -to ${take.endTimeSec} -i "${sourceFilePath}" -af "${afadeFilter}" -ar 48000 -ac 2 -c:a pcm_s24le "${slicePath}"`;
       await execAsync(sliceCmd);
       slicedFilePaths.push(slicePath);
     }

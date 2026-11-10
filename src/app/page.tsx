@@ -212,12 +212,32 @@ export default function HomePage() {
 
         {/* 1. Main Ingestion / Preset Selection Screen */}
         {!compilationResult && !isProcessing && (
-          <AudioDropzone
-            onFileSelected={handleFileSelected}
-            isUploading={isProcessing}
-            selectedPresetMs={gapMs}
-            onSelectPreset={setGapMs}
-          />
+          <>
+            <div className="flex justify-center mb-5">
+              {!apiKey ? (
+                <button
+                  type="button"
+                  onClick={() => setIsSettingsOpen(true)}
+                  className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/25 text-xs text-blue-300 font-medium transition shadow-sm cursor-pointer"
+                >
+                  <span>⚡ Running Built-in Acoustic Engine.</span>
+                  <span className="underline text-blue-400">Connect Gemini API Key for AI Semantic Mode →</span>
+                </button>
+              ) : (
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-300 font-medium shadow-sm">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>Gemini AI Active: AI-powered transcript deduplication enabled</span>
+                </div>
+              )}
+            </div>
+
+            <AudioDropzone
+              onFileSelected={handleFileSelected}
+              isUploading={isProcessing}
+              selectedPresetMs={gapMs}
+              onSelectPreset={setGapMs}
+            />
+          </>
         )}
 
         {/* 2. Sleek High-Tech Processing Loader */}

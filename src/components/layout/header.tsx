@@ -25,16 +25,22 @@ export function Header({ onOpenSettings, hasApiKey }: HeaderProps) {
             onClick={onOpenSettings}
             className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold transition shadow-sm ${
               hasApiKey
-                ? "bg-bolt-600 hover:bg-bolt-500 text-white shadow-bolt-500/25 shadow-md"
-                : "bg-bolt-600 hover:bg-bolt-500 text-white shadow-bolt-500/30 shadow-lg animate-pulse"
+                ? "bg-emerald-600/30 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40 shadow-emerald-500/15"
+                : "bg-bolt-600 hover:bg-bolt-500 text-white shadow-bolt-500/30 shadow-lg"
             }`}
           >
             {hasApiKey ? (
-              <Settings2 className="w-3.5 h-3.5" />
+              <>
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span>Gemini AI Connected</span>
+                <Settings2 className="w-3.5 h-3.5 opacity-70 ml-0.5" />
+              </>
             ) : (
-              <Zap className="w-3.5 h-3.5 fill-current" />
+              <>
+                <Zap className="w-3.5 h-3.5 fill-current" />
+                <span>Connect Gemini API Key</span>
+              </>
             )}
-            <span>{hasApiKey ? "Settings" : "Get Started"}</span>
           </button>
         </div>
       </div>
