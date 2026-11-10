@@ -6,6 +6,7 @@ import { ApiKeyModal } from "@/components/settings/api-key-modal";
 import { AudioDropzone } from "@/components/audio/audio-dropzone";
 import { WaveformPlayer } from "@/components/audio/waveform-player";
 import { SilenceMetricsCard } from "@/components/dashboard/silence-metrics-card";
+import { TakesReviewGrid } from "@/components/dashboard/takes-review-grid";
 import type { AudioMetadata, SpokenTakeChunk } from "@/types/acoustic";
 import type { SilenceDetectionResult } from "@/services/audio/silence-detector.service";
 import type { AnalysisOutput } from "@/services/ai/gemini-retake-analyzer.service";
@@ -192,34 +193,36 @@ export default function HomePage() {
             />
 
             {analysisResult && (
-              <div className="p-5 rounded-2xl bg-studio-900/40 border border-studio-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h4 className="text-sm font-semibold text-white">AI Retake Brain Active</h4>
-                    <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-studio-800 text-emerald-400 border border-studio-700">
-                      {analysisResult.engine === "gemini-2.5-flash"
-                        ? "Gemini 2.5 Flash Multimodal"
-                        : "Smart Local Heuristic"}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3 text-xs text-studio-400 mt-1">
-                    <span className="flex items-center gap-1 text-emerald-400">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>{analysisResult.selectedTakeCount} Winning Takes Kept</span>
-                    </span>
-                    <span>•</span>
-                    <span className="flex items-center gap-1 text-rose-400">
-                      <XCircle className="w-3.5 h-3.5" />
-                      <span>{analysisResult.rejectedTakeCount} Fumbles Discarded</span>
-                    </span>
-                  </div>
+              <div className="p-4 rounded-2xl bg-studio-900/40 border border-studio-800 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-studio-300">AI Intelligence Core:</span>
+                  <span className="text-[11px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-studio-800 text-emerald-400 border border-studio-700">
+                    {analysisResult.engine === "gemini-2.5-flash"
+                      ? "Gemini 2.5 Flash Multimodal"
+                      : "Smart Local Heuristic Engine"}
+                  </span>
                 </div>
 
-                <div className="flex items-center gap-2 text-xs text-emerald-400 font-medium px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Ready for Phase 5 Review Grid</span>
+                <div className="flex items-center gap-3 text-xs">
+                  <span className="flex items-center gap-1 text-emerald-400 font-medium">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>{takes.filter((t) => t.isSelected).length} Master Takes Selected</span>
+                  </span>
+                  <span>•</span>
+                  <span className="flex items-center gap-1 text-rose-400 font-medium">
+                    <XCircle className="w-3.5 h-3.5" />
+                    <span>{takes.filter((t) => !t.isSelected).length} Discarded Retakes</span>
+                  </span>
                 </div>
               </div>
+            )}
+
+            {takes.length > 0 && (
+              <TakesReviewGrid
+                takes={takes}
+                fileId={audioState.metadata.fileId}
+                onUpdateTakes={setTakes}
+              />
             )}
           </div>
         )}
