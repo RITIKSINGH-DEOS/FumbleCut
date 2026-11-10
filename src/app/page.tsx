@@ -5,7 +5,9 @@ import { Header } from "@/components/layout/header";
 import { ApiKeyModal } from "@/components/settings/api-key-modal";
 import { AudioDropzone } from "@/components/audio/audio-dropzone";
 import { WaveformPlayer } from "@/components/audio/waveform-player";
-import type { AudioMetadata } from "@/types/acoustic";
+import { SilenceMetricsCard } from "@/components/dashboard/silence-metrics-card";
+import type { AudioMetadata, SpokenTakeChunk } from "@/types/acoustic";
+import type { SilenceDetectionResult } from "@/services/audio/silence-detector.service";
 import { Sparkles, Zap, Shield, Sliders } from "lucide-react";
 
 interface UploadedAudioState {
@@ -19,6 +21,10 @@ export default function HomePage() {
   const [isUploading, setIsUploading] = useState(false);
   const [audioState, setAudioState] = useState<UploadedAudioState | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [silenceResult, setSilenceResult] = useState<SilenceDetectionResult | null>(null);
+  const [takes, setTakes] = useState<SpokenTakeChunk[]>([]);
 
   useEffect(() => {
     const saved = localStorage.getItem("fumblecut_gemini_key");
@@ -37,6 +43,8 @@ export default function HomePage() {
   const handleFileSelected = async (file: File) => {
     setIsUploading(true);
     setUploadError(null);
+    setSilenceResult(null);
+    setTakes([]);
 
     try {
       const formData = new FormData();
@@ -64,8 +72,37 @@ export default function HomePage() {
     }
   };
 
+  const handleRunAnalysis = async () => {
+    if (!audioState) return;
+    setIsAnalyzing(true);
+    setUploadError(null);
+
+    try {
+      const res = await fetch("/api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileId: audioState.metadata.fileId, apiKey }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || "Acoustic analysis failed.");
+      }
+
+      setSilenceResult(data.silenceResult);
+      setTakes(data.takes || []);
+    } catch (err: any) {
+      setUploadError(err?.message || "Failed to execute silence detection.");
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
   const handleReset = () => {
     setAudioState(null);
+    setSilenceResult(null);
+    setTakes([]);
     setUploadError(null);
   };
 
@@ -143,19 +180,26 @@ export default function HomePage() {
               onReset={handleReset}
             />
 
-            {/* Preparation Banner for Phase 3 (Silence Detection & Retake Analysis) */}
-            <div className="p-5 rounded-2xl bg-studio-900/40 border border-studio-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div>
-                <h4 className="text-sm font-semibold text-white">Audio Ingested & Probed Successfully</h4>
-                <p className="text-xs text-studio-400 mt-0.5">
-                  Raw spectrum ready. Next step executes FFmpeg silence detection with natural respiration cushions.
-                </p>
+            <SilenceMetricsCard
+              result={silenceResult}
+              isAnalyzing={isAnalyzing}
+              onRunAnalysis={handleRunAnalysis}
+            />
+
+            {silenceResult && (
+              <div className="p-5 rounded-2xl bg-studio-900/40 border border-studio-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div>
+                  <h4 className="text-sm font-semibold text-white">Speech Segments Extracted</h4>
+                  <p className="text-xs text-studio-400 mt-0.5">
+                    {silenceResult.speechSegments.length} discrete spoken segments isolated with pre/post pad protection. Ready for Gemini AI retake grouping.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 text-xs text-emerald-400 font-medium px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Phase 3 VAD Complete</span>
+                </div>
               </div>
-              <div className="flex items-center gap-2 text-xs text-emerald-400 font-medium px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Ready for Acoustic Slicing</span>
-              </div>
-            </div>
+            )}
           </div>
         )}
       </main>
