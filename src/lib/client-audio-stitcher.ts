@@ -19,7 +19,7 @@ function writeString(view: DataView, offset: number, string: string): void {
 /**
  * Encodes an AudioBuffer into an uncompressed 16-bit PCM WAV Blob.
  */
-function audioBufferToWavBlob(buffer: AudioBuffer): Blob {
+export function audioBufferToWavBlob(buffer: AudioBuffer): Blob {
   const numChannels = buffer.numberOfChannels;
   const sampleRate = buffer.sampleRate;
   const format = 1; // PCM
@@ -74,7 +74,7 @@ function audioBufferToWavBlob(buffer: AudioBuffer): Blob {
 /**
  * Encodes an AudioBuffer into a high-quality 320 kbps MP3 Blob using lamejs.
  */
-function audioBufferToMp3Blob(buffer: AudioBuffer, bitrateKbps: number = 320): Blob {
+export function audioBufferToMp3Blob(buffer: AudioBuffer, bitrateKbps: number = 320): Blob {
   const numChannels = buffer.numberOfChannels;
   const sampleRate = buffer.sampleRate;
   const encoder = new Mp3Encoder(numChannels, sampleRate, bitrateKbps);

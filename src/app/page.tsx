@@ -7,8 +7,20 @@ import { AudioDropzone } from "@/components/audio/audio-dropzone";
 import { FinalMasterPlayer } from "@/components/audio/final-master-player";
 import { optimizeAudioForAnalysis } from "@/lib/audio-optimizer";
 import { stitchAudioInBrowser } from "@/lib/client-audio-stitcher";
+import { removeNoiseInBrowser, type DenoiseResult, type NoiseProfile } from "@/lib/noise-remover";
+import { NoiseMasterPlayer } from "@/components/audio/noise-master-player";
+import type { FeatureMode } from "@/components/audio/audio-dropzone";
 import type { AudioMetadata, SpokenTakeChunk } from "@/types/acoustic";
-import { Sparkles, Loader2, CheckCircle2, ChevronDown, ChevronUp, RotateCcw } from "lucide-react";
+import {
+  Sparkles,
+  Loader2,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  RotateCcw,
+  VolumeX,
+  Clock,
+} from "lucide-react";
 import { formatBytes, formatSecondsToTimestamp } from "@/lib/utils";
 
 interface CompilationOutput {
@@ -58,6 +70,11 @@ export default function HomePage() {
   const [isPromptOnUpload, setIsPromptOnUpload] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
 
+  // 3 Distinct Feature Modes: "noise" | "pauses" | "retakes"
+  const [activeTab, setActiveTab] = useState<FeatureMode>("noise");
+  const [noiseProfile, setNoiseProfile] = useState<NoiseProfile>("studio");
+  const [denoiseResult, setDenoiseResult] = useState<DenoiseResult | null>(null);
+
   // Cadence Gap preset (Shorts 140ms, YouTube 280ms, Podcast 420ms)
   const [gapMs, setGapMs] = useState(280);
 
@@ -87,8 +104,35 @@ export default function HomePage() {
     }
   };
 
+  /**
+   * Dedicated Noise Removal Execution:
+   * 32-bit floating point DSP filter runs directly in-browser in ~1s.
+   */
+  const executeNoiseRemoval = async (file: File) => {
+    setIsProcessing(true);
+    setUploadError(null);
+    setDenoiseResult(null);
+
+    try {
+      setProcessingStep("Removing background noise & AC hum via 32-bit DSP...");
+      const result = await removeNoiseInBrowser(file, noiseProfile, (msg) =>
+        setProcessingStep(msg)
+      );
+      setDenoiseResult(result);
+    } catch (err: any) {
+      setUploadError(err?.message || "Noise removal failed. Please check audio file.");
+    } finally {
+      setIsProcessing(false);
+      setProcessingStep("");
+    }
+  };
+
   const handleFileSelected = (file: File) => {
-    if (!apiKey) {
+    if (activeTab === "noise") {
+      executeNoiseRemoval(file);
+      return;
+    }
+    if (activeTab === "retakes" && !apiKey) {
       setPendingFile(file);
       setIsPromptOnUpload(true);
       setIsSettingsOpen(true);
@@ -244,6 +288,7 @@ export default function HomePage() {
 
   const handleReset = () => {
     setCompilationResult(null);
+    setDenoiseResult(null);
     setAnalysisSummary(null);
     setUploadError(null);
     setShowCutDetails(false);
@@ -262,13 +307,74 @@ export default function HomePage() {
       />
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-16 relative z-10">
-        {/* Bolt-style Hero Heading */}
-        <div className="text-center max-w-2xl mx-auto mb-10">
+        {/* Bolt-style 3 Feature Tabs Switcher */}
+        {!isProcessing && !compilationResult && !denoiseResult && (
+          <div className="flex items-center justify-center p-1.5 rounded-2xl bg-[#090e1c]/90 border border-white/[0.08] max-w-lg mx-auto mb-8 shadow-lg backdrop-blur-xl">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("noise");
+                setUploadError(null);
+              }}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                activeTab === "noise"
+                  ? "bg-bolt-600 text-white shadow-md shadow-bolt-600/40"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <VolumeX className="w-4 h-4" />
+              <span>1. Noise Removal</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("pauses");
+                setUploadError(null);
+              }}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                activeTab === "pauses"
+                  ? "bg-bolt-600 text-white shadow-md shadow-bolt-600/40"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <Clock className="w-4 h-4" />
+              <span>2. Pauses</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("retakes");
+                setUploadError(null);
+              }}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                activeTab === "retakes"
+                  ? "bg-bolt-600 text-white shadow-md shadow-bolt-600/40"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>3. Retakes</span>
+            </button>
+          </div>
+        )}
+
+        {/* Bolt-style Hero Heading - Adapts to Current Feature Tab */}
+        <div className="text-center max-w-2xl mx-auto mb-8">
           <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-white leading-tight">
-            What will you clean today?
+            {activeTab === "noise"
+              ? "Clean Noise & AC Hum"
+              : activeTab === "pauses"
+              ? "Tune Voiceover Pauses"
+              : "Eliminate Retakes & Stumbles"}
           </h1>
           <p className="mt-3 text-sm sm:text-base text-slate-300 font-normal leading-relaxed">
-            Eliminate retakes, fumbles & dead air from your voiceover with AI in 1 click.
+            {activeTab === "noise"
+              ? "Purge AC fan rumble, room hiss & mouth clicks with 32-bit floating point studio DSP."
+              : activeTab === "pauses"
+              ? "Trim dead air & match your speaking cadence for Shorts, YouTube, or Podcasts."
+              : "Transcribe voiceovers & prune repeated takes and stumbles with Gemini AI."}
           </p>
         </div>
 
@@ -279,31 +385,36 @@ export default function HomePage() {
         )}
 
         {/* 1. Main Ingestion / Preset Selection Screen */}
-        {!compilationResult && !isProcessing && (
+        {!compilationResult && !denoiseResult && !isProcessing && (
           <>
-            <div className="flex justify-center mb-5">
-              {!apiKey ? (
-                <button
-                  type="button"
-                  onClick={() => setIsSettingsOpen(true)}
-                  className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/25 text-xs text-blue-300 font-medium transition shadow-sm cursor-pointer"
-                >
-                  <span>⚡ Running Built-in Acoustic Engine.</span>
-                  <span className="underline text-blue-400">Connect Gemini API Key for AI Semantic Mode →</span>
-                </button>
-              ) : (
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-300 font-medium shadow-sm">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>Gemini AI Active: AI-powered transcript deduplication enabled</span>
-                </div>
-              )}
-            </div>
+            {activeTab === "retakes" && (
+              <div className="flex justify-center mb-5">
+                {!apiKey ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsSettingsOpen(true)}
+                    className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/25 text-xs text-blue-300 font-medium transition shadow-sm cursor-pointer"
+                  >
+                    <span>⚡ Running Built-in Acoustic Engine.</span>
+                    <span className="underline text-blue-400">Connect Gemini API Key for AI Semantic Mode →</span>
+                  </button>
+                ) : (
+                  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-300 font-medium shadow-sm">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    <span>Gemini AI Active: AI-powered transcript deduplication enabled</span>
+                  </div>
+                )}
+              </div>
+            )}
 
             <AudioDropzone
+              mode={activeTab}
               onFileSelected={handleFileSelected}
               isUploading={isProcessing}
               selectedPresetMs={gapMs}
               onSelectPreset={setGapMs}
+              selectedNoiseProfile={noiseProfile}
+              onSelectNoiseProfile={setNoiseProfile}
             />
           </>
         )}
@@ -334,6 +445,11 @@ export default function HomePage() {
               </div>
             </div>
           </div>
+        )}
+
+        {/* Dedicated Noise Removal Master Player Output */}
+        {denoiseResult && (
+          <NoiseMasterPlayer result={denoiseResult} onReset={handleReset} />
         )}
 
         {/* 3. Direct Final Clean Master Output */}
