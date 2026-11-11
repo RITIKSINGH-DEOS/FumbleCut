@@ -4,6 +4,7 @@ import { getFilePathByFileId, saveUploadedFile } from "@/services/audio/file-sto
 import { extractAudioMetadata } from "@/services/audio/ffmpeg-metadata.service";
 import { analyzeAudioSilences } from "@/services/audio/silence-detector.service";
 import { processSpeechTakes } from "@/services/ai/gemini-retake-analyzer.service";
+import type { SpokenTakeChunk } from "@/types/acoustic";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -14,6 +15,7 @@ export async function POST(req: NextRequest) {
     let apiKey: string = "";
     let uploadedFile: File | null = null;
     let clientDuration: number | undefined = undefined;
+    let mode: string = "retakes";
 
     const contentType = req.headers.get("content-type") || "";
 
@@ -24,11 +26,14 @@ export async function POST(req: NextRequest) {
       uploadedFile = formData.get("file") as File | null;
       const dStr = formData.get("durationSec") as string | null;
       if (dStr) clientDuration = parseFloat(dStr);
+      const mStr = formData.get("mode") as string | null;
+      if (mStr) mode = mStr;
     } else {
       const body = await req.json();
       fileId = body.fileId;
       apiKey = body.apiKey || "";
       if (body.durationSec) clientDuration = parseFloat(body.durationSec);
+      if (body.mode) mode = body.mode;
     }
 
     if (!fileId) {
@@ -68,7 +73,39 @@ export async function POST(req: NextRequest) {
       clientDuration && clientDuration > 0 ? clientDuration : metadata.durationSec;
     const silenceResult = await analyzeAudioSilences(filePath, totalDurationSec);
 
-    // Step 2: AI Retake & Fumble Analysis (Gemini 2.5 Flash with Local Fallback)
+    // Step 2: In Pauses mode, preserve 100% of speech segments without pruning
+    if (mode === "pauses") {
+      const pauseTakes: SpokenTakeChunk[] = silenceResult.speechSegments.map((seg, idx) => ({
+        chunkId: `chunk-${seg.segmentIndex}`,
+        groupId: `phrase-${idx + 1}`,
+        takeIndex: 1,
+        totalTakesInGroup: 1,
+        startTimeSec: seg.startTimeSec,
+        endTimeSec: seg.endTimeSec,
+        durationSec: seg.durationSec,
+        transcript: `Speech Segment ${idx + 1} (${seg.durationSec.toFixed(1)}s)`,
+        confidenceScore: 1.0,
+        cadenceEnergyScore: 0.95,
+        rejectionReason: null,
+        isSelected: true,
+      }));
+
+      return NextResponse.json({
+        success: true,
+        metadata,
+        silenceResult,
+        analysis: {
+          engine: "cadence-pause-engine",
+          takes: pauseTakes,
+          totalGroups: pauseTakes.length,
+          selectedTakeCount: pauseTakes.length,
+          rejectedTakeCount: 0,
+        },
+        takes: pauseTakes,
+      });
+    }
+
+    // Step 2 (Retakes mode): AI Retake & Fumble Analysis (Gemini 2.5 Flash with Local Fallback)
     const analysis = await processSpeechTakes(
       filePath,
       silenceResult.speechSegments,

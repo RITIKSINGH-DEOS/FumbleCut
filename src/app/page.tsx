@@ -199,19 +199,22 @@ export default function HomePage() {
       const fileId = uploadData.metadata.fileId;
       const rawDuration = originalDuration > 0 ? originalDuration : uploadData.metadata.durationSec;
 
-      // Step 3: Detect silences and select best takes via Gemini AI or Safe Acoustic Engine
+      // Step 3: Detect silences & process takes based on active feature mode
       setProcessingStep(
-        keyToUse
+        activeTab === "pauses"
+          ? `Detecting pauses & aligning voiceover to ${gapMs}ms pacing...`
+          : keyToUse
           ? "Gemini AI transcribing speech & eliminating duplicate retakes..."
           : "Analyzing pauses & removing mouth clicks with Safe Acoustic Engine..."
       );
       const analyzeFormData = new FormData();
       analyzeFormData.append("fileId", fileId);
       analyzeFormData.append("file", fileToUpload);
+      analyzeFormData.append("mode", activeTab);
       if (rawDuration > 0) {
         analyzeFormData.append("durationSec", rawDuration.toString());
       }
-      if (keyToUse) {
+      if (activeTab === "retakes" && keyToUse) {
         analyzeFormData.append("apiKey", keyToUse);
       }
 
@@ -463,13 +466,19 @@ export default function HomePage() {
                 </div>
                 <div>
                   <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                    <span>Voiceover Cleaned & Mastered</span>
+                    <span>
+                      {activeTab === "pauses"
+                        ? `Pauses Trimmed & Paced (${gapMs}ms)`
+                        : "Voiceover Cleaned & Mastered"}
+                    </span>
                     <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                       100% Ready
                     </span>
                   </h4>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    {analysisSummary?.droppedCount || 0} fumbles & dead-air intervals pruned • {compilationResult.selectedTakeCount} best takes stitched seamlessly
+                    {activeTab === "pauses"
+                      ? `Saved ${compilationResult.timeSavedSec}s of dead air • 100% of spoken words preserved (${compilationResult.selectedTakeCount} phrases)`
+                      : `${analysisSummary?.droppedCount || 0} fumbles & dead-air intervals pruned • ${compilationResult.selectedTakeCount} best takes stitched seamlessly`}
                   </p>
                 </div>
               </div>

@@ -35,8 +35,8 @@ export const CADENCE_PRESETS = {
 export const DSP_DEFAULTS = {
   SILENCE_THRESHOLD_DB: -35.0,
   MIN_SILENCE_DURATION_SEC: 0.20, // 200ms threshold isolates pauses before lip smacks
-  PRE_PAD_SEC: 0.015, // 15ms attack safety cushion (eliminates pre-speech tongue click)
-  POST_PAD_SEC: 0.000, // 0ms release cushion (clean cut at voice energy decay, prevents mouth-closing clicks)
-  MIN_SPEECH_DURATION_SEC: 0.35, // 350ms minimum speech threshold to purge isolated mouth clicks & saliva pops
+  PRE_PAD_SEC: 0.025, // 25ms attack safety cushion (preserves pre-speech plosives)
+  POST_PAD_SEC: 0.045, // 45ms natural vocal release cushion (prevents clipping word-ending consonants)
+  MIN_SPEECH_DURATION_SEC: 0.18, // 180ms minimum speech threshold (preserves short words like 'No', 'Ha', 'To')
   CROSSFADE_MS: 25, // 25ms equal-power S-curve crossfade
 } as const;
