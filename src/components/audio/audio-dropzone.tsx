@@ -112,7 +112,7 @@ export function AudioDropzone({
                 {isUploading ? "Uploading & extracting acoustic profile..." : "Drop your raw voice recording here..."}
               </p>
               <p className="text-xs text-slate-400 group-hover:text-slate-300 transition-colors duration-200 mt-1 leading-relaxed">
-                Drag .mp3, .wav, or .m4a. False starts & dead air are pruned automatically.
+                Drop .mp3, .wav, or .m4a. False starts, stumbles & dead air are pruned in 1 click.
               </p>
             </div>
           </div>
@@ -133,7 +133,7 @@ export function AudioDropzone({
               disabled={isUploading}
               className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-bolt-600 hover:bg-bolt-500 text-white text-xs font-bold transition-all duration-300 shadow-md shadow-bolt-600/35 group-hover:shadow-[0_0_25px_rgba(37,99,235,0.65)] group-hover:scale-[1.02]"
             >
-              <span>{isUploading ? "Processing..." : "Upload Voiceover"}</span>
+              <span>{isUploading ? "Auto-Cleaning Voiceover..." : "Auto-Clean Voiceover"}</span>
               <span className="text-xs transition-transform duration-200 group-hover:translate-x-0.5">➔</span>
             </button>
           </div>

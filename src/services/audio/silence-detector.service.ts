@@ -181,7 +181,8 @@ export function computeSpeechSegments(
   silences: SilenceInterval[],
   totalDurationSec: number,
   prePadSec: number = DSP_DEFAULTS.PRE_PAD_SEC,
-  postPadSec: number = DSP_DEFAULTS.POST_PAD_SEC
+  postPadSec: number = DSP_DEFAULTS.POST_PAD_SEC,
+  minSpeechDurationSec: number = DSP_DEFAULTS.MIN_SPEECH_DURATION_SEC
 ): SpeechSegment[] {
   if (totalDurationSec <= 0) return [];
 
@@ -204,15 +205,16 @@ export function computeSpeechSegments(
     if (silence.startSec > currentHead) {
       const speechStart = currentHead;
       const speechEnd = silence.startSec;
-      if (speechEnd - speechStart >= 0.1) {
+      // Discard micro-intervals (<350ms) to purge isolated tongue clicks, lip smacks & breath pops
+      if (speechEnd - speechStart >= minSpeechDurationSec) {
         rawSegments.push({ start: speechStart, end: speechEnd });
       }
     }
     currentHead = Math.max(currentHead, silence.endSec);
   }
 
-  // Final trailing segment after last silence
-  if (currentHead < totalDurationSec && totalDurationSec - currentHead >= 0.1) {
+  // Final trailing segment after last silence (discard trailing mic bump / mouth noise)
+  if (currentHead < totalDurationSec && totalDurationSec - currentHead >= minSpeechDurationSec) {
     rawSegments.push({ start: currentHead, end: totalDurationSec });
   }
 

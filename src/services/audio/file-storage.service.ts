@@ -39,7 +39,11 @@ export async function saveUploadedFile(
 export async function getFilePathByFileId(fileId: string): Promise<string | null> {
   await ensureUploadsDir();
   const entries = await fs.readdir(UPLOADS_DIR);
-  const match = entries.find((file) => file.startsWith(fileId));
+  // Match exact base name first, then fallback to prefix match
+  const match =
+    entries.find((file) => path.parse(file).name === fileId) ||
+    entries.find((file) => file === fileId) ||
+    entries.find((file) => file.startsWith(fileId));
   if (!match) return null;
   return path.join(UPLOADS_DIR, match);
 }
