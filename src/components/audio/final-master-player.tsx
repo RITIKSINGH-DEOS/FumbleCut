@@ -282,24 +282,24 @@ export function FinalMasterPlayer({
         </div>
       </div>
 
-      {/* Dual Download Action Buttons */}
-      <div className="pt-4 border-t border-white/[0.08] flex flex-col sm:flex-row items-center gap-3">
+      {/* Dual Download Action Buttons - Strictly Identical Height & Equal Width Grid */}
+      <div className="pt-4 border-t border-white/[0.08] grid grid-cols-1 sm:grid-cols-2 gap-3 items-stretch">
         <a
           href={cleanWavUrl}
           download="clean-voiceover-master.wav"
-          className="w-full sm:flex-1 flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-bolt-600 hover:bg-bolt-500 text-white text-xs sm:text-sm font-bold transition shadow-lg shadow-bolt-600/35"
+          className="flex items-center justify-center gap-2 px-4 h-12 rounded-2xl bg-bolt-600 hover:bg-bolt-500 text-white text-xs sm:text-sm font-bold transition shadow-lg shadow-bolt-600/35 text-center whitespace-nowrap"
         >
-          <Download className="w-4 h-4" />
-          <span>Download Studio WAV (Lossless 48kHz / 24-bit)</span>
+          <Download className="w-4 h-4 shrink-0" />
+          <span>Studio WAV (Lossless)</span>
         </a>
 
         <a
           href={cleanMp3Url}
           download="clean-voiceover-master.mp3"
-          className="w-full sm:flex-1 flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] text-white text-xs sm:text-sm font-semibold border border-white/[0.08] transition"
+          className="flex items-center justify-center gap-2 px-4 h-12 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] text-white text-xs sm:text-sm font-semibold border border-white/[0.08] transition text-center whitespace-nowrap"
         >
-          <Download className="w-4 h-4" />
-          <span>Download MP3 (320 kbps High Bitrate)</span>
+          <Download className="w-4 h-4 shrink-0" />
+          <span>MP3 Audio (320 kbps)</span>
         </a>
       </div>
     </div>

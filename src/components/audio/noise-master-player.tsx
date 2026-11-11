@@ -142,11 +142,11 @@ export function NoiseMasterPlayer({ result, onReset }: NoiseMasterPlayerProps) {
         </div>
 
         {/* Instant A/B Comparison Switcher */}
-        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-[#050814] border border-white/[0.08] self-start sm:self-center">
+        <div className="grid grid-cols-2 p-1 rounded-2xl bg-[#050814] border border-white/[0.08] w-48 sm:w-52 h-10 self-start sm:self-center shrink-0">
           <button
             type="button"
             onClick={() => handleSwitchAudio("denoised")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center justify-center gap-1.5 h-full rounded-xl text-xs font-semibold transition-all cursor-pointer ${
               activeAudioMode === "denoised"
                 ? "bg-bolt-600 text-white shadow-md shadow-bolt-600/40"
                 : "text-slate-400 hover:text-white"
@@ -158,13 +158,13 @@ export function NoiseMasterPlayer({ result, onReset }: NoiseMasterPlayerProps) {
           <button
             type="button"
             onClick={() => handleSwitchAudio("original")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center justify-center gap-1.5 h-full rounded-xl text-xs font-semibold transition-all cursor-pointer ${
               activeAudioMode === "original"
-                ? "bg-slate-700 text-white shadow-md"
+                ? "bg-bolt-600 text-white shadow-md shadow-bolt-600/40"
                 : "text-slate-400 hover:text-white"
             }`}
           >
-            <span>Raw Original</span>
+            <span>Raw</span>
           </button>
         </div>
       </div>
@@ -254,24 +254,24 @@ export function NoiseMasterPlayer({ result, onReset }: NoiseMasterPlayerProps) {
         </div>
       </div>
 
-      {/* Dual Download Buttons */}
-      <div className="pt-4 border-t border-white/[0.08] flex flex-col sm:flex-row items-center gap-3">
+      {/* Dual Download Buttons - Strictly Identical Height & Equal Width Grid */}
+      <div className="pt-4 border-t border-white/[0.08] grid grid-cols-1 sm:grid-cols-2 gap-3 items-stretch">
         <a
           href={result.cleanWavUrl}
           download="denoised-studio-voiceover.wav"
-          className="w-full sm:flex-1 flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-bolt-600 hover:bg-bolt-500 text-white text-xs sm:text-sm font-bold transition shadow-lg shadow-bolt-600/35"
+          className="flex items-center justify-center gap-2 px-4 h-12 rounded-2xl bg-bolt-600 hover:bg-bolt-500 text-white text-xs sm:text-sm font-bold transition shadow-lg shadow-bolt-600/35 text-center whitespace-nowrap"
         >
-          <Download className="w-4 h-4" />
-          <span>Download Studio WAV (Lossless 48kHz)</span>
+          <Download className="w-4 h-4 shrink-0" />
+          <span>Studio WAV (Lossless)</span>
         </a>
 
         <a
           href={result.cleanMp3Url}
           download="denoised-studio-voiceover.mp3"
-          className="w-full sm:flex-1 flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] text-white text-xs sm:text-sm font-semibold border border-white/[0.08] transition"
+          className="flex items-center justify-center gap-2 px-4 h-12 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] text-white text-xs sm:text-sm font-semibold border border-white/[0.08] transition text-center whitespace-nowrap"
         >
-          <Download className="w-4 h-4" />
-          <span>Download MP3 (320 kbps)</span>
+          <Download className="w-4 h-4 shrink-0" />
+          <span>MP3 Audio (320 kbps)</span>
         </a>
       </div>
 

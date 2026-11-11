@@ -307,23 +307,23 @@ export default function HomePage() {
       />
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-16 relative z-10">
-        {/* Bolt-style 3 Feature Tabs Switcher */}
+        {/* Bolt-style 3 Feature Tabs Switcher - Strictly Equal Width & Height Grid */}
         {!isProcessing && !compilationResult && !denoiseResult && (
-          <div className="flex items-center justify-center p-1.5 rounded-2xl bg-[#090e1c]/90 border border-white/[0.08] max-w-lg mx-auto mb-8 shadow-lg backdrop-blur-xl">
+          <div className="grid grid-cols-3 p-1.5 rounded-2xl bg-[#090e1c]/90 border border-white/[0.08] max-w-lg mx-auto mb-8 shadow-lg backdrop-blur-xl gap-1.5">
             <button
               type="button"
               onClick={() => {
                 setActiveTab("noise");
                 setUploadError(null);
               }}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
+              className={`flex items-center justify-center gap-1.5 h-11 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
                 activeTab === "noise"
                   ? "bg-bolt-600 text-white shadow-md shadow-bolt-600/40"
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              <VolumeX className="w-4 h-4" />
-              <span>1. Noise Removal</span>
+              <VolumeX className="w-4 h-4 shrink-0" />
+              <span className="truncate">1. Noise</span>
             </button>
 
             <button
@@ -332,14 +332,14 @@ export default function HomePage() {
                 setActiveTab("pauses");
                 setUploadError(null);
               }}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
+              className={`flex items-center justify-center gap-1.5 h-11 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
                 activeTab === "pauses"
                   ? "bg-bolt-600 text-white shadow-md shadow-bolt-600/40"
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              <Clock className="w-4 h-4" />
-              <span>2. Pauses</span>
+              <Clock className="w-4 h-4 shrink-0" />
+              <span className="truncate">2. Pauses</span>
             </button>
 
             <button
@@ -348,14 +348,14 @@ export default function HomePage() {
                 setActiveTab("retakes");
                 setUploadError(null);
               }}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
+              className={`flex items-center justify-center gap-1.5 h-11 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
                 activeTab === "retakes"
                   ? "bg-bolt-600 text-white shadow-md shadow-bolt-600/40"
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              <Sparkles className="w-4 h-4" />
-              <span>3. Retakes</span>
+              <Sparkles className="w-4 h-4 shrink-0" />
+              <span className="truncate">3. Retakes</span>
             </button>
           </div>
         )}
