@@ -30,8 +30,21 @@ export async function extractAudioMetadata(
   filePath: string,
   fileId: string,
   originalFileName: string,
-  fileSizeBytes: number
+  fileSizeBytes: number,
+  durationOverride?: number
 ): Promise<AudioMetadata> {
+  if (durationOverride && durationOverride > 0) {
+    return {
+      fileId,
+      originalFileName,
+      fileSizeBytes,
+      durationSec: Math.round(durationOverride * 100) / 100,
+      sampleRate: 16000,
+      channels: 1,
+      format: filePath.endsWith(".mp3") ? "mp3" : "wav",
+    };
+  }
+
   // Method 1: Fast Pure JS WAV Header Parser (Zero External Binaries Required)
   try {
     const handle = await fs.open(filePath, "r");

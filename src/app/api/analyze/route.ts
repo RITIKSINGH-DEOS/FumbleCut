@@ -13,6 +13,7 @@ export async function POST(req: NextRequest) {
     let fileId: string | null = null;
     let apiKey: string = "";
     let uploadedFile: File | null = null;
+    let clientDuration: number | undefined = undefined;
 
     const contentType = req.headers.get("content-type") || "";
 
@@ -21,10 +22,13 @@ export async function POST(req: NextRequest) {
       fileId = formData.get("fileId") as string | null;
       apiKey = (formData.get("apiKey") as string) || "";
       uploadedFile = formData.get("file") as File | null;
+      const dStr = formData.get("durationSec") as string | null;
+      if (dStr) clientDuration = parseFloat(dStr);
     } else {
       const body = await req.json();
       fileId = body.fileId;
       apiKey = body.apiKey || "";
+      if (body.durationSec) clientDuration = parseFloat(body.durationSec);
     }
 
     if (!fileId) {
@@ -55,11 +59,14 @@ export async function POST(req: NextRequest) {
       filePath,
       fileId,
       filePath.split(/[\/\\]/).pop() || "audio",
-      stat.size
+      stat.size,
+      clientDuration
     );
 
     // Step 1: Detect silences and extract spoken intervals with pre/post pad
-    const silenceResult = await analyzeAudioSilences(filePath, metadata.durationSec);
+    const totalDurationSec =
+      clientDuration && clientDuration > 0 ? clientDuration : metadata.durationSec;
+    const silenceResult = await analyzeAudioSilences(filePath, totalDurationSec);
 
     // Step 2: AI Retake & Fumble Analysis (Gemini 2.5 Flash with Local Fallback)
     const analysis = await processSpeechTakes(

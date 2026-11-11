@@ -16,6 +16,9 @@ export default function RootLayout({
     <html lang="en" className="dark" suppressHydrationWarning>
       <body
         suppressHydrationWarning
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
         className="min-h-screen bg-studio-950 text-slate-100 antialiased selection:bg-emerald-500/20 selection:text-emerald-300"
       >
         {children}

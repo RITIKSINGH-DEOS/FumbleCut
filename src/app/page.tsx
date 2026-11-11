@@ -5,7 +5,8 @@ import { Header } from "@/components/layout/header";
 import { ApiKeyModal } from "@/components/settings/api-key-modal";
 import { AudioDropzone } from "@/components/audio/audio-dropzone";
 import { FinalMasterPlayer } from "@/components/audio/final-master-player";
-import { optimizeAudioIfLarge } from "@/lib/audio-optimizer";
+import { optimizeAudioForAnalysis } from "@/lib/audio-optimizer";
+import { stitchAudioInBrowser } from "@/lib/client-audio-stitcher";
 import type { AudioMetadata, SpokenTakeChunk } from "@/types/acoustic";
 import { Sparkles, Loader2, CheckCircle2, ChevronDown, ChevronUp, RotateCcw } from "lucide-react";
 import { formatBytes, formatSecondsToTimestamp } from "@/lib/utils";
@@ -31,7 +32,7 @@ async function safeFetchJson<T = any>(res: Response, fallbackError: string): Pro
   if (!res.ok) {
     if (res.status === 413) {
       throw new Error(
-        "File size exceeds Vercel Serverless 4.5 MB limit. Please upload an .mp3 or an audio file under 4.5 MB."
+        "File size exceeds serverless limits. Automatic proxy compression will ensure it stays under 4.5 MB."
       );
     }
     const text = await res.text();
@@ -128,13 +129,23 @@ export default function HomePage() {
 
     try {
       // Step 1: Pre-optimize oversized audio in-browser if needed
-      setProcessingStep("Optimizing acoustic profile & checking payload...");
-      const fileToUpload = await optimizeAudioIfLarge(file);
+      setProcessingStep("Checking audio payload & optimizing for AI analysis...");
+      const optResult = await optimizeAudioForAnalysis(file, (msg) => setProcessingStep(msg));
+      const fileToUpload = optResult.file;
+      const originalDuration = optResult.originalDurationSec;
 
-      // Step 2: Ingest raw audio
-      setProcessingStep("Ingesting voiceover & extracting acoustic timeline...");
+      // Step 2: Ingest audio proxy for serverless analysis
+      setProcessingStep(
+        optResult.isProxy
+          ? `Uploading AI analysis proxy (${optResult.proxySizeMb} MB)...`
+          : "Ingesting voiceover & extracting acoustic timeline..."
+      );
       const uploadFormData = new FormData();
       uploadFormData.append("file", fileToUpload);
+      if (originalDuration > 0) {
+        uploadFormData.append("durationSec", originalDuration.toString());
+      }
+      uploadFormData.append("originalFileName", file.name);
 
       const uploadRes = await fetch("/api/upload", {
         method: "POST",
@@ -142,7 +153,7 @@ export default function HomePage() {
       });
       const uploadData = await safeFetchJson(uploadRes, "Upload failed.");
       const fileId = uploadData.metadata.fileId;
-      const rawDuration = uploadData.metadata.durationSec;
+      const rawDuration = originalDuration > 0 ? originalDuration : uploadData.metadata.durationSec;
 
       // Step 3: Detect silences and select best takes via Gemini AI or Safe Acoustic Engine
       setProcessingStep(
@@ -153,6 +164,9 @@ export default function HomePage() {
       const analyzeFormData = new FormData();
       analyzeFormData.append("fileId", fileId);
       analyzeFormData.append("file", fileToUpload);
+      if (rawDuration > 0) {
+        analyzeFormData.append("durationSec", rawDuration.toString());
+      }
       if (keyToUse) {
         analyzeFormData.append("apiKey", keyToUse);
       }
@@ -170,25 +184,43 @@ export default function HomePage() {
         throw new Error("No speech segments detected in the audio file.");
       }
 
-      // Step 4: Stitch master clean audio with equal-power crossfade
-      setProcessingStep(`Stitching seamless studio master with ${gapMs}ms pacing...`);
-      const compileFormData = new FormData();
-      compileFormData.append("fileId", fileId);
-      compileFormData.append("targetGapMs", gapMs.toString());
-      compileFormData.append("takes", JSON.stringify(selectedTakes));
-      compileFormData.append("file", fileToUpload);
+      // Step 4: Assemble lossless studio master directly from original audio
+      setProcessingStep(
+        `Assembling lossless studio master with ${gapMs}ms pacing directly from original audio...`
+      );
 
-      const compileRes = await fetch("/api/compile", {
-        method: "POST",
-        body: compileFormData,
-      });
-      const compileData = await safeFetchJson(compileRes, "Audio compilation failed.");
+      let finalResult: CompilationOutput;
+      try {
+        // Fast path: Web Audio API renders directly from the user's ORIGINAL file with zero recompression
+        const clientStitch = await stitchAudioInBrowser(file, selectedTakes, gapMs);
+        finalResult = {
+          cleanWavUrl: clientStitch.cleanWavUrl,
+          cleanMp3Url: clientStitch.cleanMp3Url,
+          finalDurationSec: clientStitch.finalDurationSec,
+          timeSavedSec: clientStitch.timeSavedSec,
+          originalDurationSec: clientStitch.originalDurationSec || rawDuration,
+          selectedTakeCount: clientStitch.selectedTakeCount,
+        };
+      } catch (stitchErr) {
+        console.warn("Client-side stitch fallback to server compile:", stitchErr);
+        const compileFormData = new FormData();
+        compileFormData.append("fileId", fileId);
+        compileFormData.append("targetGapMs", gapMs.toString());
+        compileFormData.append("takes", JSON.stringify(selectedTakes));
+        compileFormData.append("file", fileToUpload);
 
-      const result: CompilationOutput = compileData.result;
+        const compileRes = await fetch("/api/compile", {
+          method: "POST",
+          body: compileFormData,
+        });
+        const compileData = await safeFetchJson(compileRes, "Audio compilation failed.");
+        finalResult = compileData.result;
+      }
+
       setCompilationResult({
-        ...result,
+        ...finalResult,
         originalDurationSec: rawDuration,
-        timeSavedSec: Math.max(0, Math.round((rawDuration - result.finalDurationSec) * 100) / 100),
+        timeSavedSec: Math.max(0, Math.round((rawDuration - finalResult.finalDurationSec) * 100) / 100),
       });
 
       setAnalysisSummary({

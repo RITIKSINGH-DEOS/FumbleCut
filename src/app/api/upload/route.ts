@@ -32,12 +32,17 @@ export async function POST(req: NextRequest) {
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
+    const durationOverrideStr = formData.get("durationSec") as string | null;
+    const durationOverride = durationOverrideStr ? parseFloat(durationOverrideStr) : undefined;
+    const originalFileName = (formData.get("originalFileName") as string) || file.name;
+
     const { filePath } = await saveUploadedFile(fileId, file.name, buffer);
     const metadata = await extractAudioMetadata(
       filePath,
       fileId,
-      file.name,
-      file.size
+      originalFileName,
+      file.size,
+      durationOverride
     );
 
     return NextResponse.json({
