@@ -12,6 +12,226 @@ export interface AnalysisOutput {
   geminiError?: string;
 }
 
+/**
+ * Normalizes text for multi-language semantic and phonetic comparison.
+ * Works seamlessly across Hindi (Devanagari), English, and Hinglish.
+ */
+function normalizeText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ") // preserves all Unicode letters & digits
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Extracts unique word tokens from text.
+ */
+function getWordTokens(text: string): Set<string> {
+  const words = normalizeText(text)
+    .split(" ")
+    .filter((w) => w.length > 1);
+  return new Set(words);
+}
+
+/**
+ * Calculates similarity between two spoken transcripts.
+ * Combines Jaccard token overlap and subset containment (for aborted false starts).
+ */
+function calculateTranscriptSimilarity(textA: string, textB: string): number {
+  const setA = getWordTokens(textA);
+  const setB = getWordTokens(textB);
+  if (setA.size === 0 || setB.size === 0) return 0;
+
+  let intersectionCount = 0;
+  for (const word of setA) {
+    if (setB.has(word)) intersectionCount++;
+  }
+
+  // Jaccard similarity: intersection / union
+  const unionCount = setA.size + setB.size - intersectionCount;
+  const jaccard = unionCount > 0 ? intersectionCount / unionCount : 0;
+
+  // Containment ratio: if textA is an aborted start of textB or vice-versa
+  const minSize = Math.min(setA.size, setB.size);
+  const containment = minSize > 0 ? intersectionCount / minSize : 0;
+
+  // If one take is heavily contained in the other (e.g. 70%+ of words match), it's a retake
+  return Math.max(jaccard, containment >= 0.7 ? 0.75 : jaccard);
+}
+
+/**
+ * Deterministic Semantic Deduplication Engine:
+ * Compares actual spoken words across takes, groups identical/repeated sentences,
+ * keeps only the single best take, and prunes earlier fumbles and superseded attempts.
+ */
+export function deduplicateTakesByTranscript(
+  takes: SpokenTakeChunk[],
+  referenceScript?: string
+): SpokenTakeChunk[] {
+  const hasScript = Boolean(referenceScript && referenceScript.trim());
+  let currentGroupNum = 1;
+
+  // Step A: If reference script provided, align takes directly to script sentences
+  if (hasScript) {
+    const scriptSentences = referenceScript!
+      .split(/[\n।\.\?\!]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 3);
+
+    console.log(
+      `[Transcript Deduplicator] Aligning ${takes.length} spoken takes against ${scriptSentences.length} script sentences...`
+    );
+
+    // Track which takes belong to each script sentence
+    const scriptMatches = new Map<number, number[]>(); // scriptIndex -> take indices
+    const matchedTakeIndices = new Set<number>();
+
+    scriptSentences.forEach((sentence, sIdx) => {
+      takes.forEach((take, tIdx) => {
+        if (!take.transcript) return;
+        const sim = calculateTranscriptSimilarity(sentence, take.transcript);
+        if (sim >= 0.4) {
+          if (!scriptMatches.has(sIdx)) {
+            scriptMatches.set(sIdx, []);
+          }
+          scriptMatches.get(sIdx)!.push(tIdx);
+          matchedTakeIndices.add(tIdx);
+        }
+      });
+    });
+
+    // For each script sentence with multiple takes, keep ONLY the single best take
+    scriptMatches.forEach((takeIndices, sIdx) => {
+      const groupId = `script-sentence-${sIdx + 1}`;
+      const matchingTakes = takeIndices.map((idx) => takes[idx]);
+
+      if (matchingTakes.length > 1) {
+        console.log(
+          `[Script Matcher] Script sentence #${sIdx + 1} has ${matchingTakes.length} takes. Pruning duplicates...`
+        );
+        // Find best take (longest duration or highest confidence / last attempt)
+        let bestIdx = takeIndices[takeIndices.length - 1]; // YouTube creators usually keep the final take
+        let maxScore = -1;
+
+        takeIndices.forEach((tIdx) => {
+          const t = takes[tIdx];
+          const score = t.durationSec * (t.confidenceScore || 0.9);
+          if (score > maxScore) {
+            maxScore = score;
+            bestIdx = tIdx;
+          }
+        });
+
+        takeIndices.forEach((tIdx, takePos) => {
+          const t = takes[tIdx];
+          t.groupId = groupId;
+          t.takeIndex = takePos + 1;
+          t.totalTakesInGroup = takeIndices.length;
+
+          if (tIdx === bestIdx) {
+            t.isSelected = true;
+            t.rejectionReason = null;
+          } else {
+            t.isSelected = false;
+            t.rejectionReason = "DUPLICATE_SUPERSEDED";
+          }
+        });
+      } else if (matchingTakes.length === 1) {
+        const t = takes[takeIndices[0]];
+        t.groupId = groupId;
+        t.takeIndex = 1;
+        t.totalTakesInGroup = 1;
+        t.isSelected = true;
+        t.rejectionReason = null;
+      }
+    });
+  }
+
+  // Step B: Sliding-window voiceover deduplication for all takes (or takes without script)
+  // Creators typically repeat a line immediately or within 1-5 subsequent takes
+  const LOOKAHEAD = 6;
+  for (let i = 0; i < takes.length; i++) {
+    const currentTake = takes[i];
+    if (!currentTake.isSelected) continue; // already rejected
+
+    const duplicateIndices: number[] = [i];
+    const windowEnd = Math.min(takes.length, i + LOOKAHEAD + 1);
+
+    for (let j = i + 1; j < windowEnd; j++) {
+      const candidateTake = takes[j];
+      const similarity = calculateTranscriptSimilarity(
+        currentTake.transcript,
+        candidateTake.transcript
+      );
+
+      // If word similarity is >= 50%, they are retakes of the exact same line!
+      if (similarity >= 0.5) {
+        duplicateIndices.push(j);
+      }
+    }
+
+    if (duplicateIndices.length > 1) {
+      const groupId = `retake-cluster-${currentGroupNum++}`;
+      console.log(
+        `[Transcript Deduplicator] Found cluster of ${duplicateIndices.length} duplicate takes: ${duplicateIndices.join(", ")}`
+      );
+
+      // In YouTube voiceovers, the final complete delivery is almost always the winner
+      // Select the last take with full delivery duration, reject all earlier attempts
+      const winnerIdx = duplicateIndices[duplicateIndices.length - 1];
+
+      duplicateIndices.forEach((idx, pos) => {
+        const t = takes[idx];
+        t.groupId = groupId;
+        t.takeIndex = pos + 1;
+        t.totalTakesInGroup = duplicateIndices.length;
+
+        if (idx === winnerIdx) {
+          t.isSelected = true;
+          t.rejectionReason = null;
+        } else {
+          t.isSelected = false;
+          t.rejectionReason = "DUPLICATE_SUPERSEDED";
+        }
+      });
+    }
+  }
+
+  // Step C: Absolute Safety Deduplication Guard:
+  // Enforce that within ANY groupId, exactly 1 take can be isSelected: true
+  const groupMap = new Map<string, SpokenTakeChunk[]>();
+  for (const take of takes) {
+    if (!groupMap.has(take.groupId)) {
+      groupMap.set(take.groupId, []);
+    }
+    groupMap.get(take.groupId)!.push(take);
+  }
+
+  for (const [groupId, groupTakes] of groupMap.entries()) {
+    if (groupTakes.length > 1) {
+      const selectedInGroup = groupTakes.filter((t) => t.isSelected);
+      if (selectedInGroup.length > 1) {
+        console.warn(
+          `[Deduplication Guard] Group ${groupId} had ${selectedInGroup.length} duplicate selected takes. Pruning earlier takes...`
+        );
+        // Keep ONLY the last selected take
+        selectedInGroup.slice(0, -1).forEach((t) => {
+          t.isSelected = false;
+          t.rejectionReason = "DUPLICATE_SUPERSEDED";
+        });
+      } else if (selectedInGroup.length === 0) {
+        // If all takes were rejected by mistake, preserve the final take
+        const lastTake = groupTakes[groupTakes.length - 1];
+        lastTake.isSelected = true;
+        lastTake.rejectionReason = null;
+      }
+    }
+  }
+
+  return takes;
+}
+
 export async function analyzeTakesWithGemini(
   filePath: string,
   speechSegments: SpeechSegment[],
@@ -37,25 +257,23 @@ export async function analyzeTakesWithGemini(
       ? `\nTARGET GROUND-TRUTH SCRIPT PROVIDED BY CREATOR:\n"""\n${cleanScript}\n"""\n
 CRITICAL SCRIPT-ALIGNMENT & RETAKE DEDUPLICATION RULES:
 1. The creator recorded audio trying to read the TARGET GROUND-TRUTH SCRIPT above.
-2. Transcribe exactly what was spoken in each segment.
-3. Align each spoken segment with the intended line/sentence in the Target Ground-Truth Script.
-4. If a sentence was attempted multiple times (due to stumbles, fumbles, throat clearing, or retakes):
-   - Group all attempts of that sentence under the SAME groupId (e.g. "group-1").
-   - MANDATORY: ONLY KEEP ONE TAKE (the single cleanest, most accurate, and best delivery that matches the Target Script). Set isSelected: true, rejectionReason: null.
-   - REJECT all other attempts, false starts, and superseded retakes: Set isSelected: false, rejectionReason: "DUPLICATE_SUPERSEDED".
-   - ABSOLUTE RULE: If a sentence was spoken 4 times, exactly 1 take MUST have isSelected: true and the other 3 takes MUST have isSelected: false! Never keep duplicate takes!
-5. If a segment is an outtake, cough, laugh, or mouth noise unrelated to the Target Script: mark isSelected: false, rejectionReason: "LOW_ENERGY_MUMBLE" or "FALSE_START".
-6. If a segment is a unique clean sentence that matches the script and was spoken only once: mark isSelected: true, rejectionReason: null.
+2. Transcribe EXACTLY what was spoken in each segment in the 'transcript' field (Hindi, English, or Hinglish).
+3. If a sentence was attempted multiple times (due to stumbles, fumbles, or retakes):
+   - Group all attempts under the same groupId (e.g. "group-1").
+   - ONLY KEEP THE SINGLE BEST, FINAL, CLEANEST TAKE: isSelected: true, rejectionReason: null.
+   - REJECT all earlier attempts and superseded retakes: isSelected: false, rejectionReason: "DUPLICATE_SUPERSEDED".
+   - CRITICAL: If a line was spoken 4 times, exactly 1 take must be isSelected: true and the other 3 MUST be isSelected: false!
+4. If a segment is an outtake, cough, laugh, or noise: mark isSelected: false, rejectionReason: "LOW_ENERGY_MUMBLE".
 `
       : `\nCRITICAL VOICEOVER RETAKE & DEDUPLICATION RULES:
 1. Creators stumble, stutter, or repeat the same line multiple times during YouTube voiceover recordings.
-2. Transcribe what was spoken in each segment.
+2. Transcribe EXACTLY what was spoken in each segment in the 'transcript' field (Hindi, English, or Hinglish).
 3. Whenever the speaker repeats a line, restarts a phrase, or does multiple takes of a sentence:
    - Group all attempts together under the same groupId (e.g. "group-1").
-   - MANDATORY: ONLY KEEP THE SINGLE BEST, FINAL, MOST COMPLETE TAKE (isSelected: true, rejectionReason: null).
-   - REJECT ALL earlier attempts, false starts, and duplicate retakes (isSelected: false, rejectionReason: "DUPLICATE_SUPERSEDED" or "FALSE_START").
-   - ABSOLUTE RULE: Never keep duplicate sentences! If a sentence was repeated 2, 3, or 4 times, ONLY 1 TAKE MUST BE KEPT! The rest MUST have isSelected: false!
-4. If a segment is just a mouth click, tongue smack, or breath fumble: set isSelected: false, rejectionReason: "LOW_ENERGY_MUMBLE".
+   - ONLY KEEP THE SINGLE BEST, FINAL TAKE: isSelected: true, rejectionReason: null.
+   - REJECT ALL earlier attempts, false starts, and duplicate retakes: isSelected: false, rejectionReason: "DUPLICATE_SUPERSEDED".
+   - CRITICAL: If a line was spoken 4 times, exactly 1 take must be isSelected: true and the other 3 MUST be isSelected: false!
+4. If a segment is a mouth click, tongue smack, or breath fumble: set isSelected: false, rejectionReason: "LOW_ENERGY_MUMBLE".
 5. If a segment is a unique standalone sentence that was not repeated: set isSelected: true, rejectionReason: null.
 `;
 
@@ -64,14 +282,14 @@ I have an audio recording with the following spoken intervals (silences already 
 ${segmentsPrompt}
 ${scriptSection}
 
-Return STRICTLY a JSON array of objects without markdown formatting or code fences:
+Return STRICTLY a JSON array of objects without markdown code fences:
 [
   {
     "segmentIndex": 1,
     "groupId": "group-1",
     "takeIndex": 1,
     "totalTakesInGroup": 2,
-    "transcript": "transcribed speech here",
+    "transcript": "exact spoken words here",
     "rejectionReason": "DUPLICATE_SUPERSEDED",
     "isSelected": false
   },
@@ -80,7 +298,7 @@ Return STRICTLY a JSON array of objects without markdown formatting or code fenc
     "groupId": "group-1",
     "takeIndex": 2,
     "totalTakesInGroup": 2,
-    "transcript": "transcribed speech here",
+    "transcript": "exact spoken words here",
     "rejectionReason": null,
     "isSelected": true
   }
@@ -111,7 +329,7 @@ Return STRICTLY a JSON array of objects without markdown formatting or code fenc
             text: prompt,
           },
         ],
-        response_format: { type: "json" },
+        response_format: { type: "array" },
       });
 
       responseText =
@@ -208,8 +426,8 @@ Return STRICTLY a JSON array of objects without markdown formatting or code fenc
       return null;
     }
 
-    // Map segments to take objects
-    const takes: SpokenTakeChunk[] = speechSegments.map((seg, idx) => {
+    // Initial mapping of segments to take objects
+    let takes: SpokenTakeChunk[] = speechSegments.map((seg, idx) => {
       const match =
         parsed.find((p: any) => p.segmentIndex === seg.segmentIndex) || parsed[idx];
 
@@ -232,37 +450,10 @@ Return STRICTLY a JSON array of objects without markdown formatting or code fenc
       };
     });
 
-    // POST-PROCESSING DEDUPLICATION SAFETY NET:
-    // If multiple takes in the same groupId were accidentally marked isSelected: true,
-    // enforce that ONLY the final/best take is selected, and all others are pruned.
-    const groupMap = new Map<string, SpokenTakeChunk[]>();
-    for (const take of takes) {
-      if (!groupMap.has(take.groupId)) {
-        groupMap.set(take.groupId, []);
-      }
-      groupMap.get(take.groupId)!.push(take);
-    }
-
-    for (const [groupId, groupTakes] of groupMap.entries()) {
-      if (groupTakes.length > 1) {
-        const selectedInGroup = groupTakes.filter((t) => t.isSelected);
-        if (selectedInGroup.length > 1) {
-          console.warn(
-            `[Retake Deduplication Guard] Group ${groupId} had ${selectedInGroup.length} duplicate selected takes. Pruning earlier takes...`
-          );
-          // Keep only the last selected take (the final perfected take in voiceover workflows)
-          selectedInGroup.slice(0, -1).forEach((t) => {
-            t.isSelected = false;
-            t.rejectionReason = "DUPLICATE_SUPERSEDED";
-          });
-        } else if (selectedInGroup.length === 0) {
-          // If Gemini accidentally rejected all takes in a group, rescue the last take
-          const lastTake = groupTakes[groupTakes.length - 1];
-          lastTake.isSelected = true;
-          lastTake.rejectionReason = null;
-        }
-      }
-    }
+    // RUN DETERMINISTIC TRANSCRIPT DEDUPLICATION:
+    // Compares actual spoken words across takes, groups identical/repeated sentences,
+    // and strictly prunes all duplicate retakes!
+    takes = deduplicateTakesByTranscript(takes, referenceScript);
 
     const totalGroups = new Set(takes.map((t) => t.groupId)).size;
     const selectedTakeCount = takes.filter((t) => t.isSelected).length;
