@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
     let apiKey: string = "";
     let uploadedFile: File | null = null;
     let clientDuration: number | undefined = undefined;
-    let mode: string = "retakes";
+    let mode: string = "pauses";
     let targetGapMs: number = 280;
     let pauseSensitivity: "aggressive" | "balanced" | "relaxed" = "balanced";
     let referenceScript: string = "";

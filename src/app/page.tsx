@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useRef } from "react";
 import { Header } from "@/components/layout/header";
-import { ApiKeyModal } from "@/components/settings/api-key-modal";
 import { AudioDropzone } from "@/components/audio/audio-dropzone";
 import { FinalMasterPlayer } from "@/components/audio/final-master-player";
 import { optimizeAudioForAnalysis } from "@/lib/audio-optimizer";
@@ -20,7 +19,6 @@ import {
   RotateCcw,
   VolumeX,
   Clock,
-  FileText,
 } from "lucide-react";
 import { formatBytes, formatSecondsToTimestamp } from "@/lib/utils";
 
@@ -48,15 +46,16 @@ async function safeFetchJson<T = any>(res: Response, fallbackError: string): Pro
         "File size exceeds serverless limits. Automatic proxy compression will ensure it stays under 4.5 MB."
       );
     }
-    const text = await res.text();
-    try {
-      const data = JSON.parse(text);
-      throw new Error(data.error || fallbackError);
-    } catch (e: any) {
-      if (e.message && !e.message.startsWith("Unexpected token") && !e.message.includes("JSON")) {
-        throw e;
+    const contentType = res.headers.get("content-type") || "";
+    if (contentType.includes("application/json")) {
+      const errorJson = await res.json().catch(() => ({}));
+      throw new Error(errorJson.error || errorJson.message || fallbackError);
+    } else {
+      const text = await res.text().catch(() => "");
+      if (text.includes("ENAMETOOLONG") || text.includes("Payload Too Large")) {
+        throw new Error("File payload too large. Please use an audio file under 50 MB.");
       }
-      if (text.includes("500") && text.includes("Internal Server Error")) {
+      if (text.includes("Internal Server Error")) {
         throw new Error("Server temporary error (500). Please retry in a moment.");
       }
       throw new Error(text.slice(0, 150).trim() || `${fallbackError} (Status: ${res.status})`);
@@ -66,12 +65,7 @@ async function safeFetchJson<T = any>(res: Response, fallbackError: string): Pro
 }
 
 export default function HomePage() {
-  const [apiKey, setApiKey] = useState("");
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isPromptOnUpload, setIsPromptOnUpload] = useState(false);
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
-
-  // 3 Distinct Feature Modes: "noise" | "pauses" | "retakes"
+  // 2 Distinct Feature Modes: "noise" | "pauses"
   const [activeTab, setActiveTab] = useState<FeatureMode>("noise");
   const [noiseProfile, setNoiseProfile] = useState<NoiseProfile>("studio");
   const [denoiseResult, setDenoiseResult] = useState<DenoiseResult | null>(null);
@@ -79,7 +73,6 @@ export default function HomePage() {
   // Cadence Gap preset (Shorts 140ms, YouTube 280ms, Podcast 420ms)
   const [gapMs, setGapMs] = useState(280);
   const [pauseSensitivity, setPauseSensitivity] = useState<PauseSensitivity>("balanced");
-  const [referenceScript, setReferenceScript] = useState<string>("");
 
   // 1-Click Processing State
   const [isProcessing, setIsProcessing] = useState(false);
@@ -92,20 +85,6 @@ export default function HomePage() {
   const [showCutDetails, setShowCutDetails] = useState(false);
 
   const finalPlayerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const saved = localStorage.getItem("fumblecut_gemini_key");
-    if (saved) setApiKey(saved);
-  }, []);
-
-  const handleSaveApiKey = (key: string) => {
-    setApiKey(key);
-    if (key) {
-      localStorage.setItem("fumblecut_gemini_key", key);
-    } else {
-      localStorage.removeItem("fumblecut_gemini_key");
-    }
-  };
 
   /**
    * Dedicated Noise Removal Execution:
@@ -133,42 +112,16 @@ export default function HomePage() {
   const handleFileSelected = (file: File) => {
     if (activeTab === "noise") {
       executeNoiseRemoval(file);
-      return;
-    }
-    if (activeTab === "retakes" && !apiKey) {
-      setPendingFile(file);
-      setIsPromptOnUpload(true);
-      setIsSettingsOpen(true);
-      return;
-    }
-    executeAudioPipeline(file, apiKey);
-  };
-
-  const handleSaveKeyAndProceed = (newKey: string) => {
-    handleSaveApiKey(newKey);
-    setIsPromptOnUpload(false);
-    if (pendingFile) {
-      const fileToRun = pendingFile;
-      setPendingFile(null);
-      executeAudioPipeline(fileToRun, newKey);
-    }
-  };
-
-  const handleProceedWithoutKey = () => {
-    setIsPromptOnUpload(false);
-    setIsSettingsOpen(false);
-    if (pendingFile) {
-      const fileToRun = pendingFile;
-      setPendingFile(null);
-      executeAudioPipeline(fileToRun, "");
+    } else {
+      executeAudioPipeline(file);
     }
   };
 
   /**
-   * 1-Click Auto-Clean Pipeline:
-   * Uploads raw audio -> trims silences naturally -> selects best takes with Gemini AI -> stitches master with crossfading.
+   * 1-Click Auto-Clean Pipeline for Pauses & Dead Air:
+   * Uploads raw audio -> trims silences naturally -> stitches master with natural cadence crossfading.
    */
-  const executeAudioPipeline = async (file: File, keyToUse: string) => {
+  const executeAudioPipeline = async (file: File) => {
     setIsProcessing(true);
     setUploadError(null);
     setCompilationResult(null);
@@ -176,15 +129,15 @@ export default function HomePage() {
 
     try {
       // Step 1: Pre-optimize oversized audio in-browser if needed
-      setProcessingStep("Checking audio payload & optimizing for AI analysis...");
+      setProcessingStep("Checking audio payload & optimizing for analysis...");
       const optResult = await optimizeAudioForAnalysis(file, (msg) => setProcessingStep(msg));
       const fileToUpload = optResult.file;
       const originalDuration = optResult.originalDurationSec;
 
-      // Step 2: Ingest audio proxy for serverless analysis
+      // Step 2: Ingest audio proxy for acoustic timeline extraction
       setProcessingStep(
         optResult.isProxy
-          ? `Uploading AI analysis proxy (${optResult.proxySizeMb} MB)...`
+          ? `Uploading audio proxy (${optResult.proxySizeMb} MB)...`
           : "Ingesting voiceover & extracting acoustic timeline..."
       );
       const uploadFormData = new FormData();
@@ -202,28 +155,16 @@ export default function HomePage() {
       const fileId = uploadData.metadata.fileId;
       const rawDuration = originalDuration > 0 ? originalDuration : uploadData.metadata.durationSec;
 
-      // Step 3: Detect silences & process takes based on active feature mode
-      setProcessingStep(
-        activeTab === "pauses"
-          ? `Detecting pauses & aligning voiceover to ${gapMs}ms pacing...`
-          : keyToUse
-          ? "Gemini AI transcribing speech & eliminating duplicate retakes..."
-          : "Analyzing pauses & removing mouth clicks with Safe Acoustic Engine..."
-      );
+      // Step 3: Detect silences & process cadence
+      setProcessingStep(`Detecting pauses & aligning voiceover to ${gapMs}ms pacing...`);
       const analyzeFormData = new FormData();
       analyzeFormData.append("fileId", fileId);
       analyzeFormData.append("file", fileToUpload);
-      analyzeFormData.append("mode", activeTab);
+      analyzeFormData.append("mode", "pauses");
       analyzeFormData.append("targetGapMs", gapMs.toString());
       analyzeFormData.append("pauseSensitivity", pauseSensitivity);
       if (rawDuration > 0) {
         analyzeFormData.append("durationSec", rawDuration.toString());
-      }
-      if (activeTab === "retakes" && keyToUse) {
-        analyzeFormData.append("apiKey", keyToUse);
-      }
-      if (activeTab === "retakes" && referenceScript.trim()) {
-        analyzeFormData.append("referenceScript", referenceScript.trim());
       }
 
       const analyzeRes = await fetch("/api/analyze", {
@@ -272,17 +213,12 @@ export default function HomePage() {
         finalResult = compileData.result;
       }
 
-      setCompilationResult({
-        ...finalResult,
-        originalDurationSec: rawDuration,
-        timeSavedSec: Math.max(0, Math.round((rawDuration - finalResult.finalDurationSec) * 100) / 100),
-      });
-
+      setCompilationResult(finalResult);
       setAnalysisSummary({
         totalTakes: allTakes.length,
         selectedCount: selectedTakes.length,
         droppedCount: allTakes.length - selectedTakes.length,
-        engine: analyzeData.analysis?.engine || (keyToUse ? "gemini-2.0-flash" : "safe-acoustic"),
+        engine: analyzeData.analysis?.engine || "cadence-pause-engine",
         allTakes,
       });
 
@@ -312,27 +248,22 @@ export default function HomePage() {
       <div className="absolute top-[80px] left-1/2 -translate-x-1/2 w-[650px] h-[350px] bg-sky-400 opacity-40 blur-[80px] pointer-events-none rounded-full" />
       <div className="absolute top-[200px] left-1/2 -translate-x-1/2 w-[1200px] h-[700px] bg-[#0038e0] opacity-35 blur-[160px] pointer-events-none rounded-full" />
 
-      <Header
-        onOpenSettings={() => setIsSettingsOpen(true)}
-        hasApiKey={Boolean(apiKey)}
-      />
+      <Header />
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-16 relative z-10">
-        {/* Bolt-style 3 Feature Tabs Switcher - Strictly Equal Width & Height Grid with Smooth Sliding Pill */}
+        {/* Bolt-style 2 Feature Tabs Switcher - Strictly Equal Width Grid with Smooth Sliding Pill */}
         {!isProcessing && !compilationResult && !denoiseResult && (
-          <div className="relative grid grid-cols-3 p-1.5 rounded-2xl bg-[#090e1c]/90 border border-white/[0.08] max-w-lg mx-auto mb-8 shadow-lg backdrop-blur-xl">
+          <div className="relative grid grid-cols-2 p-1.5 rounded-2xl bg-[#090e1c]/90 border border-white/[0.08] max-w-sm mx-auto mb-8 shadow-lg backdrop-blur-xl">
             {/* Smooth Sliding Pill Indicator */}
             <div
               className="absolute top-1.5 bottom-1.5 rounded-xl bg-bolt-600 shadow-[0_0_24px_rgba(37,99,235,0.6)] transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] pointer-events-none"
               style={{
-                width: "calc((100% - 12px) / 3)",
+                width: "calc((100% - 12px) / 2)",
                 left: "6px",
                 transform:
                   activeTab === "noise"
                     ? "translateX(0%)"
-                    : activeTab === "pauses"
-                    ? "translateX(100%)"
-                    : "translateX(200%)",
+                    : "translateX(100%)",
               }}
             />
 
@@ -367,22 +298,6 @@ export default function HomePage() {
               <Clock className="w-4 h-4 shrink-0 transition-transform duration-200" />
               <span className="truncate">2. Pauses</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab("retakes");
-                setUploadError(null);
-              }}
-              className={`relative z-10 flex items-center justify-center gap-1.5 h-11 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-250 cursor-pointer ${
-                activeTab === "retakes"
-                  ? "text-white"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              <Sparkles className="w-4 h-4 shrink-0 transition-transform duration-200" />
-              <span className="truncate">3. Retakes</span>
-            </button>
           </div>
         )}
 
@@ -391,16 +306,12 @@ export default function HomePage() {
           <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-white leading-tight transition-all duration-300">
             {activeTab === "noise"
               ? "Clean Noise & AC Hum"
-              : activeTab === "pauses"
-              ? "Tune Voiceover Pauses"
-              : "Eliminate Retakes & Stumbles"}
+              : "Tune Voiceover Pauses"}
           </h1>
           <p className="mt-3 text-sm sm:text-base text-slate-300 font-normal leading-relaxed transition-all duration-300">
             {activeTab === "noise"
               ? "Purge AC fan rumble, room hiss & mouth clicks with 32-bit floating point studio DSP."
-              : activeTab === "pauses"
-              ? "Trim dead air & match your speaking cadence for Shorts, YouTube, or Podcasts."
-              : "Transcribe voiceovers & prune repeated takes and stumbles with Gemini AI."}
+              : "Trim dead air & match your speaking cadence for Shorts, YouTube, or Podcasts."}
           </p>
         </div>
 
@@ -412,135 +323,62 @@ export default function HomePage() {
 
         {/* 1. Main Ingestion / Preset Selection Screen */}
         {!compilationResult && !denoiseResult && !isProcessing && (
-          <>
-            {activeTab === "retakes" && (
-              <div className="max-w-2xl mx-auto mb-5 p-4 sm:p-5 rounded-3xl bg-[#090e1c]/90 border border-white/[0.08] shadow-lg backdrop-blur-xl space-y-2.5 animate-in fade-in duration-300">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-bolt-400 shrink-0" />
-                    <span className="text-xs font-semibold text-white">
-                      Reference Script
-                    </span>
-                    <span className="text-[11px] text-slate-400 hidden sm:inline">
-                      (Optional — for 100% Retake Accuracy)
-                    </span>
-                  </div>
-                  {referenceScript.trim() ? (
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium">
-                        🎯 Script Match Active
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setReferenceScript("")}
-                        className="text-[11px] text-slate-400 hover:text-rose-400 transition cursor-pointer"
-                      >
-                        Clear
-                      </button>
-                    </div>
-                  ) : (
-                    <span className="text-[10px] text-slate-500 font-mono">
-                      Hindi / English / Hinglish
-                    </span>
-                  )}
-                </div>
-
-                <textarea
-                  value={referenceScript}
-                  onChange={(e) => setReferenceScript(e.target.value)}
-                  placeholder="Paste your voiceover script or talking points here... Gemini AI will match your spoken takes against this script to eliminate all fumbles and retakes with pinpoint accuracy."
-                  rows={3}
-                  className="w-full p-3.5 rounded-2xl bg-[#060913] border border-white/[0.06] text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-bolt-500/60 focus:ring-1 focus:ring-bolt-500/40 resize-none font-sans leading-relaxed"
-                />
-              </div>
-            )}
-
-            <AudioDropzone
-              mode={activeTab}
-              onFileSelected={handleFileSelected}
-              isUploading={isProcessing}
-              selectedPresetMs={gapMs}
-              onSelectPreset={setGapMs}
-              selectedNoiseProfile={noiseProfile}
-              onSelectNoiseProfile={setNoiseProfile}
-              selectedPauseSensitivity={pauseSensitivity}
-              onSelectPauseSensitivity={setPauseSensitivity}
-            />
-          </>
+          <AudioDropzone
+            mode={activeTab}
+            onFileSelected={handleFileSelected}
+            isUploading={isProcessing}
+            selectedPresetMs={gapMs}
+            onSelectPreset={setGapMs}
+            selectedNoiseProfile={noiseProfile}
+            onSelectNoiseProfile={setNoiseProfile}
+            selectedPauseSensitivity={pauseSensitivity}
+            onSelectPauseSensitivity={setPauseSensitivity}
+          />
         )}
 
         {/* 2. Sleek High-Tech Processing Loader */}
         {isProcessing && (
-          <div className="max-w-2xl mx-auto p-8 sm:p-10 rounded-3xl bg-[#090e1c]/90 border border-blue-500/30 shadow-[0_0_80px_rgba(0,102,255,0.4)] backdrop-blur-2xl text-center space-y-6 animate-in fade-in zoom-in-95 duration-300">
-            <div className="relative w-16 h-16 mx-auto flex items-center justify-center">
-              <div className="absolute inset-0 rounded-full bg-blue-500/20 animate-ping opacity-60" />
-              <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-blue-600 to-sky-400 flex items-center justify-center shadow-lg shadow-blue-500/50">
-                <Sparkles className="w-8 h-8 text-white animate-pulse" />
+          <div className="flex flex-col items-center justify-center p-12 rounded-3xl bg-[#090e1c]/80 border border-white/[0.08] shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-300 max-w-md mx-auto">
+            <div className="relative mb-6">
+              <div className="w-16 h-16 rounded-full border-2 border-bolt-500/20 border-t-bolt-400 animate-spin" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                {activeTab === "noise" ? (
+                  <VolumeX className="w-6 h-6 text-bolt-400 animate-pulse" />
+                ) : (
+                  <Clock className="w-6 h-6 text-bolt-400 animate-pulse" />
+                )}
               </div>
             </div>
-
-            <div>
-              <h3 className="text-lg sm:text-xl font-bold text-white tracking-tight">
-                Auto-Editing Your Voiceover
-              </h3>
-              <p className="text-xs sm:text-sm text-blue-300/90 font-medium mt-2 animate-pulse">
-                {processingStep || "Analyzing speech & trimming dead air..."}
-              </p>
-            </div>
-
-            <div className="pt-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-[11px] text-slate-400">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-bolt-400" />
-                <span>Pruning fumbles • Selecting best takes • Crossfading</span>
-              </div>
+            <h3 className="text-lg font-bold text-white mb-2">
+              {activeTab === "noise" ? "Studio Spectral Denoising" : "Audio Cadence Processing"}
+            </h3>
+            <p className="text-xs text-slate-400 text-center font-mono animate-pulse min-h-[36px] flex items-center">
+              {processingStep || "Processing audio timeline..."}
+            </p>
+            <div className="mt-6 flex items-center gap-2 text-[11px] text-slate-500">
+              <span className="w-1.5 h-1.5 rounded-full bg-bolt-400 animate-ping" />
+              <span>
+                {activeTab === "noise"
+                  ? "FFT Spectral Filter • Zero Artifacts"
+                  : "Trimming Dead Air • Natural Crossfade"}
+              </span>
             </div>
           </div>
         )}
 
-        {/* Dedicated Noise Removal Master Player Output */}
-        {denoiseResult && (
-          <NoiseMasterPlayer result={denoiseResult} onReset={handleReset} />
+        {/* 3A. Dedicated Denoise Audio Player Result */}
+        {denoiseResult && !isProcessing && (
+          <div ref={finalPlayerRef} className="space-y-6 animate-in fade-in duration-500">
+            <NoiseMasterPlayer
+              result={denoiseResult}
+              onReset={handleReset}
+            />
+          </div>
         )}
 
-        {/* 3. Direct Final Clean Master Output */}
-        {compilationResult && (
-          <div ref={finalPlayerRef} className="space-y-6 animate-in fade-in duration-300">
-            {/* Top Summary Banner */}
-            <div className="p-4 sm:p-5 rounded-3xl bg-[#0b101e]/90 border border-blue-500/30 shadow-[0_0_50px_rgba(0,102,255,0.25)] flex flex-wrap items-center justify-between gap-4 backdrop-blur-xl">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
-                  <CheckCircle2 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                    <span>
-                      {activeTab === "pauses"
-                        ? `Pauses Trimmed & Paced (${gapMs}ms)`
-                        : "Voiceover Cleaned & Mastered"}
-                    </span>
-                    <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                      100% Ready
-                    </span>
-                  </h4>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    {activeTab === "pauses"
-                      ? `Saved ${compilationResult.timeSavedSec}s of dead air • 100% of spoken words preserved (${compilationResult.selectedTakeCount} phrases)`
-                      : `${analysisSummary?.droppedCount || 0} fumbles & dead-air intervals pruned • ${compilationResult.selectedTakeCount} best takes stitched seamlessly`}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleReset}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 hover:text-white transition-all border border-white/[0.08]"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Clean Another Voiceover</span>
-              </button>
-            </div>
-
-            {/* Master Audio Player Component */}
+        {/* 3B. Dedicated Pauses / Dead Air Master Player Result */}
+        {compilationResult && !isProcessing && (
+          <div ref={finalPlayerRef} className="space-y-6 animate-in fade-in duration-500">
             <FinalMasterPlayer
               cleanWavUrl={compilationResult.cleanWavUrl}
               cleanMp3Url={compilationResult.cleanMp3Url}
@@ -551,48 +389,59 @@ export default function HomePage() {
               gapMs={gapMs}
             />
 
-            {/* Optional Collapsed Cut Breakdown Accordion */}
-            {analysisSummary && (
-              <div className="rounded-2xl border border-white/[0.08] bg-[#090e1c]/60 overflow-hidden">
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                onClick={handleReset}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-semibold text-slate-300 hover:text-white transition shadow-sm cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Process Another Audio File</span>
+              </button>
+            </div>
+
+            {/* Inspect Cuts Dropdown */}
+            {analysisSummary && analysisSummary.allTakes.length > 0 && (
+              <div className="max-w-2xl mx-auto p-4 rounded-2xl bg-[#090e1c]/60 border border-white/[0.06] backdrop-blur-md">
                 <button
                   type="button"
                   onClick={() => setShowCutDetails(!showCutDetails)}
-                  className="w-full px-5 py-3.5 flex items-center justify-between text-xs text-slate-300 hover:text-white hover:bg-white/[0.03] transition-colors"
+                  className="w-full flex items-center justify-between text-xs text-slate-400 hover:text-white transition font-mono"
                 >
-                  <span className="font-semibold flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-bolt-400" />
-                    <span>Cut Details: {analysisSummary.selectedCount} takes kept, {analysisSummary.droppedCount} retakes eliminated</span>
-                  </span>
-                  <span className="flex items-center gap-1 text-[11px] text-slate-400">
-                    {showCutDetails ? "Hide" : "View"}
-                    {showCutDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Cut Details: {analysisSummary.selectedCount} segments kept, {analysisSummary.droppedCount} pauses trimmed</span>
+                  </div>
+                  {showCutDetails ? (
+                    <ChevronUp className="w-4 h-4 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-slate-400" />
+                  )}
                 </button>
 
                 {showCutDetails && (
-                  <div className="p-4 border-t border-white/[0.06] max-h-72 overflow-y-auto space-y-2">
+                  <div className="mt-3 pt-3 border-t border-white/[0.06] space-y-2 max-h-60 overflow-y-auto pr-1">
                     {analysisSummary.allTakes.map((take) => (
                       <div
                         key={take.chunkId}
-                        className={`p-3 rounded-xl border flex items-center justify-between text-xs ${
+                        className={`flex items-center justify-between p-2 rounded-xl text-xs ${
                           take.isSelected
-                            ? "bg-emerald-500/[0.06] border-emerald-500/25 text-emerald-200"
-                            : "bg-rose-500/[0.06] border-rose-500/25 text-rose-300/80"
+                            ? "bg-emerald-500/10 border border-emerald-500/20 text-emerald-200"
+                            : "bg-rose-500/10 border border-rose-500/20 text-rose-300 opacity-60 line-through"
                         }`}
                       >
-                        <div className="flex items-center gap-2.5 truncate">
+                        <div className="flex items-center gap-2">
                           <span
-                            className={`w-2 h-2 rounded-full shrink-0 ${
+                            className={`w-1.5 h-1.5 rounded-full ${
                               take.isSelected ? "bg-emerald-400" : "bg-rose-400"
                             }`}
                           />
-                          <span className="font-mono text-[11px] text-slate-400">
-                            {formatSecondsToTimestamp(take.startTimeSec)} - {formatSecondsToTimestamp(take.endTimeSec)}
+                          <span className="font-mono text-[11px]">
+                            {take.startTimeSec.toFixed(2)}s → {take.endTimeSec.toFixed(2)}s ({take.durationSec.toFixed(1)}s)
                           </span>
-                          <span className="truncate">{take.transcript || `Take #${take.takeIndex}`}</span>
                         </div>
-                        <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full shrink-0 ml-2 bg-white/[0.05]">
-                          {take.isSelected ? "Kept Best Take" : take.rejectionReason || "Pruned"}
+                        <span className="text-[10px] uppercase font-bold tracking-wider">
+                          {take.isSelected ? "Kept Segment" : "Trimmed Silence"}
                         </span>
                       </div>
                     ))}
@@ -603,18 +452,6 @@ export default function HomePage() {
           </div>
         )}
       </main>
-
-      <ApiKeyModal
-        isOpen={isSettingsOpen}
-        onClose={() => {
-          setIsSettingsOpen(false);
-          setIsPromptOnUpload(false);
-        }}
-        apiKey={apiKey}
-        onSaveApiKey={handleSaveKeyAndProceed}
-        onProceedWithoutKey={handleProceedWithoutKey}
-        isPromptOnUpload={isPromptOnUpload}
-      />
     </div>
   );
 }
