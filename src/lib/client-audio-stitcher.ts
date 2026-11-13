@@ -177,7 +177,8 @@ export async function stitchAudioInBrowser(
 
   for (let i = 0; i < sortedTakes.length; i++) {
     const take = sortedTakes[i];
-    const takeDuration = Math.max(0.05, take.endTimeSec - take.startTimeSec);
+    const safeStart = Math.max(0, Math.min(originalDurationSec - 0.02, take.startTimeSec));
+    const takeDuration = Math.max(0.04, Math.min(originalDurationSec - safeStart, take.endTimeSec - take.startTimeSec));
 
     // Audio Buffer Source Node for this segment
     const sourceNode = offlineCtx.createBufferSource();
@@ -203,7 +204,7 @@ export async function stitchAudioInBrowser(
     gainNode.connect(offlineCtx.destination);
 
     // Schedule playback at exact timeline offset
-    sourceNode.start(timelineCursorSec, take.startTimeSec, takeDuration);
+    sourceNode.start(timelineCursorSec, safeStart, takeDuration);
 
     timelineCursorSec += takeDuration + (i < sortedTakes.length - 1 ? gapSec : 0);
   }
