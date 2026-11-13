@@ -19,7 +19,7 @@ import { AUDIO_CONSTRAINTS } from "@/lib/constants";
 import { formatBytes } from "@/lib/utils";
 import type { NoiseProfile } from "@/lib/noise-remover";
 
-export type FeatureMode = "noise" | "pauses" | "retakes";
+export type FeatureMode = "noise" | "pauses";
 export type PauseSensitivity = "aggressive" | "balanced" | "relaxed";
 
 interface AudioDropzoneProps {
@@ -111,23 +111,13 @@ export function AudioDropzone({
         cta: isUploading ? "Denoising Voiceover..." : "Remove Noise (Studio DSP)",
       };
     }
-    if (mode === "pauses") {
-      return {
-        title: isUploading
-          ? "Analyzing pauses & dead air..."
-          : "Drop recording to trim dead air & fumbles...",
-        subtitle:
-          "Custom cadence pacing for Shorts (140ms), YouTube (280ms) or Podcast (420ms).",
-        cta: isUploading ? "Trimming Dead Air..." : "Auto-Trim Pauses",
-      };
-    }
     return {
       title: isUploading
-        ? "Transcribing & eliminating retakes..."
-        : "Drop raw voice recording to eliminate retakes...",
+        ? "Analyzing pauses & dead air..."
+        : "Drop recording to trim dead air & awkward pauses...",
       subtitle:
-        "Gemini AI transcribes speech, prunes repeated takes & keeps only your best lines.",
-      cta: isUploading ? "Eliminating Retakes..." : "Eliminate Retakes (Gemini AI)",
+        "Custom cadence pacing for Shorts (140ms), YouTube (280ms) or Podcast (420ms).",
+      cta: isUploading ? "Trimming Dead Air..." : "Auto-Trim Pauses",
     };
   };
 
@@ -393,18 +383,6 @@ export function AudioDropzone({
             </div>
           </div>
         )}
-      </div>
-
-      {/* Footer Pill Bar */}
-      <div className="flex justify-center items-center pt-1.5 sm:pt-2 px-2 w-full">
-        <p className="text-[9.5px] sm:text-xs text-slate-400 inline-flex items-center justify-center gap-1.5 sm:gap-2.5 px-2.5 sm:px-3.5 py-1 rounded-full bg-white/[0.03] border border-white/[0.06] whitespace-nowrap shadow-sm tracking-tight sm:tracking-normal">
-          <span className="whitespace-nowrap shrink-0">Engineered with</span>
-          <span className="font-semibold text-slate-200 whitespace-nowrap shrink-0">✨ 32-bit DSP</span>
-          <span className="text-slate-600 shrink-0">•</span>
-          <span className="font-semibold text-slate-200 whitespace-nowrap shrink-0">⚡ Web Audio C++</span>
-          <span className="text-slate-600 shrink-0">•</span>
-          <span className="font-semibold text-slate-200 whitespace-nowrap shrink-0">🛡️ Lossless Studio WAV</span>
-        </p>
       </div>
     </div>
   );

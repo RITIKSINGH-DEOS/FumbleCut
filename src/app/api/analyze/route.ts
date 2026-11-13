@@ -15,9 +15,10 @@ export async function POST(req: NextRequest) {
     let apiKey: string = "";
     let uploadedFile: File | null = null;
     let clientDuration: number | undefined = undefined;
-    let mode: string = "retakes";
+    let mode: string = "pauses";
     let targetGapMs: number = 280;
     let pauseSensitivity: "aggressive" | "balanced" | "relaxed" = "balanced";
+    let referenceScript: string = "";
 
     const contentType = req.headers.get("content-type") || "";
 
@@ -36,6 +37,8 @@ export async function POST(req: NextRequest) {
       if (sensStr === "aggressive" || sensStr === "balanced" || sensStr === "relaxed") {
         pauseSensitivity = sensStr;
       }
+      const refStr = formData.get("referenceScript") as string | null;
+      if (refStr) referenceScript = refStr;
     } else {
       const body = await req.json();
       fileId = body.fileId;
@@ -46,6 +49,7 @@ export async function POST(req: NextRequest) {
       if (body.pauseSensitivity === "aggressive" || body.pauseSensitivity === "balanced" || body.pauseSensitivity === "relaxed") {
         pauseSensitivity = body.pauseSensitivity;
       }
+      if (body.referenceScript) referenceScript = body.referenceScript;
     }
 
     if (!fileId) {
@@ -124,7 +128,8 @@ export async function POST(req: NextRequest) {
     const analysis = await processSpeechTakes(
       filePath,
       silenceResult.speechSegments,
-      apiKey
+      apiKey,
+      referenceScript
     );
 
     return NextResponse.json({
