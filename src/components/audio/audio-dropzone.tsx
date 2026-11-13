@@ -13,12 +13,14 @@ import {
   Sparkles,
   Wind,
   ShieldCheck,
+  Sliders,
 } from "lucide-react";
 import { AUDIO_CONSTRAINTS } from "@/lib/constants";
 import { formatBytes } from "@/lib/utils";
 import type { NoiseProfile } from "@/lib/noise-remover";
 
 export type FeatureMode = "noise" | "pauses" | "retakes";
+export type PauseSensitivity = "aggressive" | "balanced" | "relaxed";
 
 interface AudioDropzoneProps {
   mode?: FeatureMode;
@@ -28,6 +30,8 @@ interface AudioDropzoneProps {
   onSelectPreset: (ms: number) => void;
   selectedNoiseProfile?: NoiseProfile;
   onSelectNoiseProfile?: (profile: NoiseProfile) => void;
+  selectedPauseSensitivity?: PauseSensitivity;
+  onSelectPauseSensitivity?: (sensitivity: PauseSensitivity) => void;
 }
 
 export function AudioDropzone({
@@ -38,6 +42,8 @@ export function AudioDropzone({
   onSelectPreset,
   selectedNoiseProfile = "studio",
   onSelectNoiseProfile,
+  selectedPauseSensitivity = "balanced",
+  onSelectPauseSensitivity,
 }: AudioDropzoneProps) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -262,62 +268,122 @@ export function AudioDropzone({
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-          <button
-            type="button"
-            onClick={() => onSelectPreset(140)}
-            className={`group relative flex flex-col items-center justify-center p-3.5 sm:p-4 rounded-2xl border transition-all duration-300 ease-out cursor-pointer overflow-hidden ${
-              selectedPresetMs === 140
-                ? "bg-[#101b38] border-bolt-500/70 shadow-[0_0_30px_rgba(0,102,255,0.35)] ring-1 ring-blue-400/40"
-                : "bg-[#090e1c]/80 border-white/[0.08] hover:-translate-y-1.5 hover:border-blue-400/50 hover:bg-gradient-to-b hover:from-[#0f1730] hover:to-[#080d19]"
-            }`}
-          >
-            <div className="w-8 h-8 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-amber-400 mb-1.5">
-              <Zap className="w-4 h-4" />
-            </div>
-            <span className="text-xs font-semibold text-white">Shorts</span>
-            <span className="text-[10px] text-slate-400 mt-0.5">140ms tight gap</span>
-          </button>
+        <div className="space-y-3 pt-1">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <button
+              type="button"
+              onClick={() => onSelectPreset(140)}
+              className={`group relative flex flex-col items-center justify-center p-3.5 sm:p-4 rounded-2xl border transition-all duration-300 ease-out cursor-pointer overflow-hidden ${
+                selectedPresetMs === 140
+                  ? "bg-[#101b38] border-bolt-500/70 shadow-[0_0_30px_rgba(0,102,255,0.35)] ring-1 ring-blue-400/40"
+                  : "bg-[#090e1c]/80 border-white/[0.08] hover:-translate-y-1.5 hover:border-blue-400/50 hover:bg-gradient-to-b hover:from-[#0f1730] hover:to-[#080d19]"
+              }`}
+            >
+              <div className="w-8 h-8 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-amber-400 mb-1.5">
+                <Zap className="w-4 h-4" />
+              </div>
+              <span className="text-xs font-semibold text-white">Shorts</span>
+              <span className="text-[10px] text-slate-400 mt-0.5">140ms tight gap</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => onSelectPreset(280)}
-            className={`group relative flex flex-col items-center justify-center p-3.5 sm:p-4 rounded-2xl border transition-all duration-300 ease-out cursor-pointer overflow-hidden ${
-              selectedPresetMs === 280
-                ? "bg-[#101b38] border-bolt-500/70 shadow-[0_0_30px_rgba(0,102,255,0.35)] ring-1 ring-blue-400/40"
-                : "bg-[#090e1c]/80 border-white/[0.08] hover:-translate-y-1.5 hover:border-blue-400/50 hover:bg-gradient-to-b hover:from-[#0f1730] hover:to-[#080d19]"
-            }`}
-          >
-            <div className="w-8 h-8 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-bolt-400 mb-1.5">
-              <Mic className="w-4 h-4" />
-            </div>
-            <span className="text-xs font-semibold text-white">YouTube</span>
-            <span className="text-[10px] text-slate-400 mt-0.5">280ms standard</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => onSelectPreset(280)}
+              className={`group relative flex flex-col items-center justify-center p-3.5 sm:p-4 rounded-2xl border transition-all duration-300 ease-out cursor-pointer overflow-hidden ${
+                selectedPresetMs === 280
+                  ? "bg-[#101b38] border-bolt-500/70 shadow-[0_0_30px_rgba(0,102,255,0.35)] ring-1 ring-blue-400/40"
+                  : "bg-[#090e1c]/80 border-white/[0.08] hover:-translate-y-1.5 hover:border-blue-400/50 hover:bg-gradient-to-b hover:from-[#0f1730] hover:to-[#080d19]"
+              }`}
+            >
+              <div className="w-8 h-8 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-bolt-400 mb-1.5">
+                <Mic className="w-4 h-4" />
+              </div>
+              <span className="text-xs font-semibold text-white">YouTube</span>
+              <span className="text-[10px] text-slate-400 mt-0.5">280ms standard</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => onSelectPreset(420)}
-            className={`group relative flex flex-col items-center justify-center p-3.5 sm:p-4 rounded-2xl border transition-all duration-300 ease-out cursor-pointer overflow-hidden ${
-              selectedPresetMs === 420
-                ? "bg-[#101b38] border-bolt-500/70 shadow-[0_0_30px_rgba(0,102,255,0.35)] ring-1 ring-blue-400/40"
-                : "bg-[#090e1c]/80 border-white/[0.08] hover:-translate-y-1.5 hover:border-blue-400/50 hover:bg-gradient-to-b hover:from-[#0f1730] hover:to-[#080d19]"
-            }`}
-          >
-            <div className="w-8 h-8 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-sky-400 mb-1.5">
-              <BookOpen className="w-4 h-4" />
-            </div>
-            <span className="text-xs font-semibold text-white">Podcast</span>
-            <span className="text-[10px] text-slate-400 mt-0.5">420ms relaxed</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => onSelectPreset(420)}
+              className={`group relative flex flex-col items-center justify-center p-3.5 sm:p-4 rounded-2xl border transition-all duration-300 ease-out cursor-pointer overflow-hidden ${
+                selectedPresetMs === 420
+                  ? "bg-[#101b38] border-bolt-500/70 shadow-[0_0_30px_rgba(0,102,255,0.35)] ring-1 ring-blue-400/40"
+                  : "bg-[#090e1c]/80 border-white/[0.08] hover:-translate-y-1.5 hover:border-blue-400/50 hover:bg-gradient-to-b hover:from-[#0f1730] hover:to-[#080d19]"
+              }`}
+            >
+              <div className="w-8 h-8 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-sky-400 mb-1.5">
+                <BookOpen className="w-4 h-4" />
+              </div>
+              <span className="text-xs font-semibold text-white">Podcast</span>
+              <span className="text-[10px] text-slate-400 mt-0.5">420ms relaxed</span>
+            </button>
 
-          <div className="group relative flex flex-col items-center justify-center p-3.5 sm:p-4 rounded-2xl border bg-[#090e1c]/80 border-white/[0.08] transition-all duration-300 cursor-default">
-            <div className="w-8 h-8 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-emerald-400 mb-1.5">
-              <Volume2 className="w-4 h-4" />
+            <div className="group relative flex flex-col items-center justify-center p-3.5 sm:p-4 rounded-2xl border bg-[#090e1c]/80 border-white/[0.08] transition-all duration-300 cursor-default">
+              <div className="w-8 h-8 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-emerald-400 mb-1.5">
+                <Volume2 className="w-4 h-4" />
+              </div>
+              <span className="text-xs font-semibold text-white">Equal-Power</span>
+              <span className="text-[10px] text-slate-400 mt-0.5">25ms crossfade</span>
             </div>
-            <span className="text-xs font-semibold text-white">Equal-Power</span>
-            <span className="text-[10px] text-slate-400 mt-0.5">25ms crossfade</span>
           </div>
+
+          {/* Pause Sensitivity Selector Bar (Pauses Mode) */}
+          {mode === "pauses" && (
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 p-3 px-4 rounded-2xl bg-[#090e1c]/90 border border-white/[0.08] shadow-sm">
+              <div className="flex items-center gap-2 text-left">
+                <Sliders className="w-4 h-4 text-bolt-400 shrink-0" />
+                <span className="text-xs font-semibold text-white whitespace-nowrap">
+                  Cut Sensitivity:
+                </span>
+                <span className="text-[11px] text-slate-400 hidden sm:inline">
+                  {selectedPauseSensitivity === "aggressive"
+                    ? "Tight • Purges breaths, lip smacks & micro-gaps"
+                    : selectedPauseSensitivity === "relaxed"
+                    ? "Gentle • Keeps natural conversational breathing"
+                    : "Balanced • Natural YouTube pacing (Recommended)"}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 bg-[#060913] p-1 rounded-xl border border-white/[0.06] shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onSelectPauseSensitivity?.("aggressive")}
+                  className={`px-3 py-1 rounded-lg text-xs font-medium transition ${
+                    selectedPauseSensitivity === "aggressive"
+                      ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold shadow-sm"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                  title="Cuts every pause, micro-gap & breath"
+                >
+                  ⚡ Tight
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectPauseSensitivity?.("balanced")}
+                  className={`px-3 py-1 rounded-lg text-xs font-medium transition ${
+                    selectedPauseSensitivity === "balanced"
+                      ? "bg-bolt-500/20 text-bolt-300 border border-bolt-500/40 font-semibold shadow-sm"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                  title="Optimal YouTube creator cadence"
+                >
+                  🎯 Balanced
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectPauseSensitivity?.("relaxed")}
+                  className={`px-3 py-1 rounded-lg text-xs font-medium transition ${
+                    selectedPauseSensitivity === "relaxed"
+                      ? "bg-sky-500/20 text-sky-300 border border-sky-500/40 font-semibold shadow-sm"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                  title="Preserves breathing room"
+                >
+                  🌿 Relaxed
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

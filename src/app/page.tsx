@@ -9,7 +9,7 @@ import { optimizeAudioForAnalysis } from "@/lib/audio-optimizer";
 import { stitchAudioInBrowser } from "@/lib/client-audio-stitcher";
 import { removeNoiseInBrowser, type DenoiseResult, type NoiseProfile } from "@/lib/noise-remover";
 import { NoiseMasterPlayer } from "@/components/audio/noise-master-player";
-import type { FeatureMode } from "@/components/audio/audio-dropzone";
+import type { FeatureMode, PauseSensitivity } from "@/components/audio/audio-dropzone";
 import type { AudioMetadata, SpokenTakeChunk } from "@/types/acoustic";
 import {
   Sparkles,
@@ -77,6 +77,7 @@ export default function HomePage() {
 
   // Cadence Gap preset (Shorts 140ms, YouTube 280ms, Podcast 420ms)
   const [gapMs, setGapMs] = useState(280);
+  const [pauseSensitivity, setPauseSensitivity] = useState<PauseSensitivity>("balanced");
 
   // 1-Click Processing State
   const [isProcessing, setIsProcessing] = useState(false);
@@ -211,6 +212,8 @@ export default function HomePage() {
       analyzeFormData.append("fileId", fileId);
       analyzeFormData.append("file", fileToUpload);
       analyzeFormData.append("mode", activeTab);
+      analyzeFormData.append("targetGapMs", gapMs.toString());
+      analyzeFormData.append("pauseSensitivity", pauseSensitivity);
       if (rawDuration > 0) {
         analyzeFormData.append("durationSec", rawDuration.toString());
       }
@@ -418,6 +421,8 @@ export default function HomePage() {
               onSelectPreset={setGapMs}
               selectedNoiseProfile={noiseProfile}
               onSelectNoiseProfile={setNoiseProfile}
+              selectedPauseSensitivity={pauseSensitivity}
+              onSelectPauseSensitivity={setPauseSensitivity}
             />
           </>
         )}

@@ -16,6 +16,8 @@ export async function POST(req: NextRequest) {
     let uploadedFile: File | null = null;
     let clientDuration: number | undefined = undefined;
     let mode: string = "retakes";
+    let targetGapMs: number = 280;
+    let pauseSensitivity: "aggressive" | "balanced" | "relaxed" = "balanced";
 
     const contentType = req.headers.get("content-type") || "";
 
@@ -28,12 +30,22 @@ export async function POST(req: NextRequest) {
       if (dStr) clientDuration = parseFloat(dStr);
       const mStr = formData.get("mode") as string | null;
       if (mStr) mode = mStr;
+      const gapStr = formData.get("targetGapMs") as string | null;
+      if (gapStr) targetGapMs = parseInt(gapStr, 10) || 280;
+      const sensStr = formData.get("pauseSensitivity") as string | null;
+      if (sensStr === "aggressive" || sensStr === "balanced" || sensStr === "relaxed") {
+        pauseSensitivity = sensStr;
+      }
     } else {
       const body = await req.json();
       fileId = body.fileId;
       apiKey = body.apiKey || "";
       if (body.durationSec) clientDuration = parseFloat(body.durationSec);
       if (body.mode) mode = body.mode;
+      if (body.targetGapMs) targetGapMs = parseInt(body.targetGapMs, 10) || 280;
+      if (body.pauseSensitivity === "aggressive" || body.pauseSensitivity === "balanced" || body.pauseSensitivity === "relaxed") {
+        pauseSensitivity = body.pauseSensitivity;
+      }
     }
 
     if (!fileId) {
@@ -71,7 +83,10 @@ export async function POST(req: NextRequest) {
     // Step 1: Detect silences and extract spoken intervals with pre/post pad
     const totalDurationSec =
       clientDuration && clientDuration > 0 ? clientDuration : metadata.durationSec;
-    const silenceResult = await analyzeAudioSilences(filePath, totalDurationSec);
+    const silenceResult = await analyzeAudioSilences(filePath, totalDurationSec, {
+      targetGapMs,
+      sensitivity: pauseSensitivity,
+    });
 
     // Step 2: In Pauses mode, preserve 100% of speech segments without pruning
     if (mode === "pauses") {
