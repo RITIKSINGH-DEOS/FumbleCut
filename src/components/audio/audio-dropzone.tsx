@@ -395,9 +395,9 @@ export function AudioDropzone({
         )}
       </div>
 
-      {/* Footer Pill Bar */}
-      <div className="flex justify-center items-center pt-1.5 sm:pt-2 px-2 w-full">
-        <p className="text-[9.5px] sm:text-xs text-slate-400 inline-flex items-center justify-center gap-1.5 sm:gap-2.5 px-2.5 sm:px-3.5 py-1 rounded-full bg-white/[0.03] border border-white/[0.06] whitespace-nowrap shadow-sm tracking-tight sm:tracking-normal">
+      {/* Footer Pill Bar - Hidden on mobile view */}
+      <div className="hidden sm:flex justify-center items-center pt-2 px-2 w-full">
+        <p className="text-xs text-slate-400 inline-flex items-center justify-center gap-2.5 px-3.5 py-1 rounded-full bg-white/[0.03] border border-white/[0.06] whitespace-nowrap shadow-sm">
           <span className="whitespace-nowrap shrink-0">Engineered with</span>
           <span className="font-semibold text-slate-200 whitespace-nowrap shrink-0">✨ 32-bit DSP</span>
           <span className="text-slate-600 shrink-0">•</span>
