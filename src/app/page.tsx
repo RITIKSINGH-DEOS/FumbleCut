@@ -313,22 +313,37 @@ export default function HomePage() {
       />
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-16 relative z-10">
-        {/* Bolt-style 3 Feature Tabs Switcher - Strictly Equal Width & Height Grid */}
+        {/* Bolt-style 3 Feature Tabs Switcher - Strictly Equal Width & Height Grid with Smooth Sliding Pill */}
         {!isProcessing && !compilationResult && !denoiseResult && (
-          <div className="grid grid-cols-3 p-1.5 rounded-2xl bg-[#090e1c]/90 border border-white/[0.08] max-w-lg mx-auto mb-8 shadow-lg backdrop-blur-xl gap-1.5">
+          <div className="relative grid grid-cols-3 p-1.5 rounded-2xl bg-[#090e1c]/90 border border-white/[0.08] max-w-lg mx-auto mb-8 shadow-lg backdrop-blur-xl">
+            {/* Smooth Sliding Pill Indicator */}
+            <div
+              className="absolute top-1.5 bottom-1.5 rounded-xl bg-bolt-600 shadow-[0_0_24px_rgba(37,99,235,0.6)] transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] pointer-events-none"
+              style={{
+                width: "calc((100% - 12px) / 3)",
+                left: "6px",
+                transform:
+                  activeTab === "noise"
+                    ? "translateX(0%)"
+                    : activeTab === "pauses"
+                    ? "translateX(100%)"
+                    : "translateX(200%)",
+              }}
+            />
+
             <button
               type="button"
               onClick={() => {
                 setActiveTab("noise");
                 setUploadError(null);
               }}
-              className={`flex items-center justify-center gap-1.5 h-11 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
+              className={`relative z-10 flex items-center justify-center gap-1.5 h-11 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-250 cursor-pointer ${
                 activeTab === "noise"
-                  ? "bg-bolt-600 text-white shadow-md shadow-bolt-600/40"
+                  ? "text-white"
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              <VolumeX className="w-4 h-4 shrink-0" />
+              <VolumeX className="w-4 h-4 shrink-0 transition-transform duration-200" />
               <span className="truncate">1. Noise</span>
             </button>
 
@@ -338,13 +353,13 @@ export default function HomePage() {
                 setActiveTab("pauses");
                 setUploadError(null);
               }}
-              className={`flex items-center justify-center gap-1.5 h-11 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
+              className={`relative z-10 flex items-center justify-center gap-1.5 h-11 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-250 cursor-pointer ${
                 activeTab === "pauses"
-                  ? "bg-bolt-600 text-white shadow-md shadow-bolt-600/40"
+                  ? "text-white"
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              <Clock className="w-4 h-4 shrink-0" />
+              <Clock className="w-4 h-4 shrink-0 transition-transform duration-200" />
               <span className="truncate">2. Pauses</span>
             </button>
 
@@ -354,28 +369,28 @@ export default function HomePage() {
                 setActiveTab("retakes");
                 setUploadError(null);
               }}
-              className={`flex items-center justify-center gap-1.5 h-11 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
+              className={`relative z-10 flex items-center justify-center gap-1.5 h-11 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-250 cursor-pointer ${
                 activeTab === "retakes"
-                  ? "bg-bolt-600 text-white shadow-md shadow-bolt-600/40"
+                  ? "text-white"
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              <Sparkles className="w-4 h-4 shrink-0" />
+              <Sparkles className="w-4 h-4 shrink-0 transition-transform duration-200" />
               <span className="truncate">3. Retakes</span>
             </button>
           </div>
         )}
 
-        {/* Bolt-style Hero Heading - Adapts to Current Feature Tab */}
-        <div className="text-center max-w-2xl mx-auto mb-8">
-          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-white leading-tight">
+        {/* Bolt-style Hero Heading - Adapts to Current Feature Tab with Stable Height */}
+        <div className="text-center max-w-2xl mx-auto mb-8 min-h-[96px] sm:min-h-[105px] flex flex-col justify-center">
+          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-white leading-tight transition-all duration-300">
             {activeTab === "noise"
               ? "Clean Noise & AC Hum"
               : activeTab === "pauses"
               ? "Tune Voiceover Pauses"
               : "Eliminate Retakes & Stumbles"}
           </h1>
-          <p className="mt-3 text-sm sm:text-base text-slate-300 font-normal leading-relaxed">
+          <p className="mt-3 text-sm sm:text-base text-slate-300 font-normal leading-relaxed transition-all duration-300">
             {activeTab === "noise"
               ? "Purge AC fan rumble, room hiss & mouth clicks with 32-bit floating point studio DSP."
               : activeTab === "pauses"
@@ -393,25 +408,29 @@ export default function HomePage() {
         {/* 1. Main Ingestion / Preset Selection Screen */}
         {!compilationResult && !denoiseResult && !isProcessing && (
           <>
-            {activeTab === "retakes" && (
-              <div className="flex justify-center mb-5">
-                {!apiKey ? (
-                  <button
-                    type="button"
-                    onClick={() => setIsSettingsOpen(true)}
-                    className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/25 text-xs text-blue-300 font-medium transition shadow-sm cursor-pointer"
-                  >
-                    <span>⚡ Running Built-in Acoustic Engine.</span>
-                    <span className="underline text-blue-400">Connect Gemini API Key for AI Semantic Mode →</span>
-                  </button>
-                ) : (
-                  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-300 font-medium shadow-sm">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    <span>Gemini AI Active: AI-powered transcript deduplication enabled</span>
-                  </div>
-                )}
-              </div>
-            )}
+            <div
+              className={`flex justify-center transition-all duration-300 ease-out overflow-hidden ${
+                activeTab === "retakes"
+                  ? "max-h-16 opacity-100 mb-5"
+                  : "max-h-0 opacity-0 mb-0 pointer-events-none"
+              }`}
+            >
+              {!apiKey ? (
+                <button
+                  type="button"
+                  onClick={() => setIsSettingsOpen(true)}
+                  className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/25 text-xs text-blue-300 font-medium transition shadow-sm cursor-pointer"
+                >
+                  <span>⚡ Running Built-in Acoustic Engine.</span>
+                  <span className="underline text-blue-400">Connect Gemini API Key for AI Semantic Mode →</span>
+                </button>
+              ) : (
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-300 font-medium shadow-sm">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>Gemini AI Active: AI-powered transcript deduplication enabled</span>
+                </div>
+              )}
+            </div>
 
             <AudioDropzone
               mode={activeTab}
