@@ -20,6 +20,7 @@ import {
   RotateCcw,
   VolumeX,
   Clock,
+  FileText,
 } from "lucide-react";
 import { formatBytes, formatSecondsToTimestamp } from "@/lib/utils";
 
@@ -78,6 +79,7 @@ export default function HomePage() {
   // Cadence Gap preset (Shorts 140ms, YouTube 280ms, Podcast 420ms)
   const [gapMs, setGapMs] = useState(280);
   const [pauseSensitivity, setPauseSensitivity] = useState<PauseSensitivity>("balanced");
+  const [referenceScript, setReferenceScript] = useState<string>("");
 
   // 1-Click Processing State
   const [isProcessing, setIsProcessing] = useState(false);
@@ -219,6 +221,9 @@ export default function HomePage() {
       }
       if (activeTab === "retakes" && keyToUse) {
         analyzeFormData.append("apiKey", keyToUse);
+      }
+      if (activeTab === "retakes" && referenceScript.trim()) {
+        analyzeFormData.append("referenceScript", referenceScript.trim());
       }
 
       const analyzeRes = await fetch("/api/analyze", {
@@ -407,17 +412,61 @@ export default function HomePage() {
 
         {/* 1. Main Ingestion / Preset Selection Screen */}
         {!compilationResult && !denoiseResult && !isProcessing && (
-          <AudioDropzone
-            mode={activeTab}
-            onFileSelected={handleFileSelected}
-            isUploading={isProcessing}
-            selectedPresetMs={gapMs}
-            onSelectPreset={setGapMs}
-            selectedNoiseProfile={noiseProfile}
-            onSelectNoiseProfile={setNoiseProfile}
-            selectedPauseSensitivity={pauseSensitivity}
-            onSelectPauseSensitivity={setPauseSensitivity}
-          />
+          <>
+            {activeTab === "retakes" && (
+              <div className="max-w-2xl mx-auto mb-5 p-4 sm:p-5 rounded-3xl bg-[#090e1c]/90 border border-white/[0.08] shadow-lg backdrop-blur-xl space-y-2.5 animate-in fade-in duration-300">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-bolt-400 shrink-0" />
+                    <span className="text-xs font-semibold text-white">
+                      Reference Script
+                    </span>
+                    <span className="text-[11px] text-slate-400 hidden sm:inline">
+                      (Optional — for 100% Retake Accuracy)
+                    </span>
+                  </div>
+                  {referenceScript.trim() ? (
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium">
+                        🎯 Script Match Active
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setReferenceScript("")}
+                        className="text-[11px] text-slate-400 hover:text-rose-400 transition cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="text-[10px] text-slate-500 font-mono">
+                      Hindi / English / Hinglish
+                    </span>
+                  )}
+                </div>
+
+                <textarea
+                  value={referenceScript}
+                  onChange={(e) => setReferenceScript(e.target.value)}
+                  placeholder="Paste your voiceover script or talking points here... Gemini AI will match your spoken takes against this script to eliminate all fumbles and retakes with pinpoint accuracy."
+                  rows={3}
+                  className="w-full p-3.5 rounded-2xl bg-[#060913] border border-white/[0.06] text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-bolt-500/60 focus:ring-1 focus:ring-bolt-500/40 resize-none font-sans leading-relaxed"
+                />
+              </div>
+            )}
+
+            <AudioDropzone
+              mode={activeTab}
+              onFileSelected={handleFileSelected}
+              isUploading={isProcessing}
+              selectedPresetMs={gapMs}
+              onSelectPreset={setGapMs}
+              selectedNoiseProfile={noiseProfile}
+              onSelectNoiseProfile={setNoiseProfile}
+              selectedPauseSensitivity={pauseSensitivity}
+              onSelectPauseSensitivity={setPauseSensitivity}
+            />
+          </>
         )}
 
         {/* 2. Sleek High-Tech Processing Loader */}

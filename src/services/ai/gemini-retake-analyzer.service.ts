@@ -14,7 +14,8 @@ export interface AnalysisOutput {
 export async function analyzeTakesWithGemini(
   filePath: string,
   speechSegments: SpeechSegment[],
-  apiKey: string
+  apiKey: string,
+  referenceScript?: string
 ): Promise<AnalysisOutput | null> {
   try {
     const ai = new GoogleGenAI({ apiKey });
@@ -28,20 +29,17 @@ export async function analyzeTakesWithGemini(
       )
       .join("\n");
 
-    const prompt = `You are a master audio voiceover auto-editor.
+    const hasScript = Boolean(referenceScript && referenceScript.trim());
+    const cleanScript = hasScript ? referenceScript!.trim() : "";
+
+    const scriptSection = hasScript
+      ? `\n\nTARGET GROUND-TRUTH SCRIPT PROVIDED BY CREATOR:\n"""\n${cleanScript}\n"""\n\nCRITICAL SCRIPT-ALIGNMENT & DEDUPLICATION RULES:\n1. The creator was recording audio to match the TARGET GROUND-TRUTH SCRIPT above.\n2. Transcribe what was actually spoken in each segment.\n3. Match each spoken segment against the corresponding sentence/clause in the Target Ground-Truth Script.\n4. Whenever a sentence or idea was repeated across multiple takes (due to stumbles, hesitations, or retakes):\n   - Compare each attempt against the Target Ground-Truth Script.\n   - KEEP ONLY ONE TAKE: Choose the single cleanest, most complete, and best delivery that matches the Target Script.\n   - Set isSelected: true (rejectionReason: null) for that best take.\n   - REJECT all earlier incomplete attempts, false starts, and duplicate retakes (isSelected: false, rejectionReason: "DUPLICATE_SUPERSEDED" or "FALSE_START").\n5. If a segment is an outtake, cough, laugh, or mouth noise unrelated to the Target Script, mark isSelected: false (rejectionReason: "LOW_ENERGY_MUMBLE" or "FALSE_START").\n6. If a segment matches a script sentence and was spoken cleanly without repetition, set isSelected: true (rejectionReason: null).\n`
+      : `\n\nCRITICAL VOICEOVER RETAKE RULES:\n1. Creators stumble, stutter, or repeat the same line multiple times in voiceovers.\n2. Whenever a speaker repeats a line, restarts a phrase, or does multiple takes of a sentence:\n   - Group all attempts together under the same groupId (e.g., "group-1").\n   - ONLY KEEP THE SINGLE BEST, FINAL, MOST COMPLETE TAKE (isSelected: true, rejectionReason: null).\n   - REJECT all earlier attempts, false starts, and duplicate retakes (isSelected: false, rejectionReason: "DUPLICATE_SUPERSEDED" or "FALSE_START").\n   - CRITICAL: Never keep duplicate sentences! If a sentence was repeated 2 or 3 times, ONLY 1 TAKE MUST BE KEPT!\n3. If a segment is just a mouth click, tongue smack, or breath fumble, set isSelected: false with rejectionReason: "LOW_ENERGY_MUMBLE".\n4. If a segment is a unique standalone sentence that was not repeated, set isSelected: true, rejectionReason: null.\n`;
+
+    const prompt = `You are a master professional audio voiceover auto-editor.
 I have an audio recording with the following spoken intervals (silences already trimmed):
 ${segmentsPrompt}
-
-CRITICAL VOICEOVER RETAKE RULES:
-1. Creators stumble, stutter, or repeat the same line multiple times in voiceovers.
-2. Whenever a speaker repeats a line, restarts a phrase, or does multiple takes of a sentence:
-   - Group all attempts together under the same groupId (e.g., "group-1").
-   - ONLY KEEP THE SINGLE BEST, FINAL, MOST COMPLETE TAKE (isSelected: true, rejectionReason: null).
-   - REJECT all earlier attempts, false starts, and duplicate retakes (isSelected: false, rejectionReason: "DUPLICATE_SUPERSEDED" or "FALSE_START").
-   - CRITICAL: Never keep duplicate sentences! If a sentence was repeated 2 or 3 times, ONLY 1 TAKE MUST BE KEPT!
-3. If a segment is just a mouth click, tongue smack, or breath fumble, set isSelected: false with rejectionReason: "LOW_ENERGY_MUMBLE".
-4. If a segment is a unique standalone sentence that was not repeated, set isSelected: true, rejectionReason: null.
-
+${scriptSection}
 Output strictly a valid JSON array of objects without markdown formatting:
 [
   {
@@ -331,7 +329,8 @@ export function analyzeTakesLocally(
 export async function processSpeechTakes(
   filePath: string,
   speechSegments: SpeechSegment[],
-  userApiKey?: string
+  userApiKey?: string,
+  referenceScript?: string
 ): Promise<AnalysisOutput> {
   const activeKey = userApiKey || process.env.GEMINI_API_KEY;
 
@@ -339,7 +338,8 @@ export async function processSpeechTakes(
     const geminiResult = await analyzeTakesWithGemini(
       filePath,
       speechSegments,
-      activeKey
+      activeKey,
+      referenceScript
     );
     if (geminiResult) return geminiResult;
   }
